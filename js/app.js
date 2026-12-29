@@ -2,6 +2,7 @@ import { neuesSpiel, wirf, weiter, aendere, undo, berechne, wurfName, average, f
 import { checkout } from './checkout.js';
 import { scheibeSvg } from './scheibe.js';
 import { ansageAn, ansageTesten, sprich } from './ansage.js';
+import { kameraOeffnen, kameraSchliessen } from './kamera.js';
 import * as speicher from './speicher.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,9 +16,10 @@ let auswahl = null;   // { i, j }: dieser Wurf wird gerade geändert
 let letztesWeiter = 0;
 
 function zeige(id) {
-  for (const s of ['start', 'spiel', 'statistik']) $(s).hidden = s !== id;
+  if (id !== 'kamera') kameraSchliessen();
+  for (const s of ['start', 'spiel', 'statistik', 'kamera']) $(s).hidden = s !== id;
   scrollTo(0, 0);
-  if (id === 'spiel') wachBleiben();
+  if (id === 'spiel' || id === 'kamera') wachBleiben();
   else sperre?.release().catch(() => {});
 }
 
@@ -42,7 +44,7 @@ async function wachBleiben() {
   try { sperre = await navigator.wakeLock?.request('screen'); } catch { /* geht nicht, etwa im Stromsparmodus */ }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !$('spiel').hidden) wachBleiben();
+  if (document.visibilityState === 'visible' && !($('spiel').hidden && $('kamera').hidden)) wachBleiben();
 });
 
 // ---------- Startseite ----------
@@ -409,6 +411,8 @@ function statistikZeigen() {
     + '<button class="knopf leise" id="statloeschen">Statistik löschen</button>';
   zeige('statistik');
 }
+$('zurkamera').onclick = () => { zeige('kamera'); kameraOeffnen(); };
+$('kzurueck').onclick = startZeigen;
 $('zurstatistik').onclick = statistikZeigen;
 $('statzurueck').onclick = startZeigen;
 $('statinhalt').addEventListener('click', async (e) => {

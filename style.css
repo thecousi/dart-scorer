@@ -125,3 +125,29 @@ td { font: 700 21px/1 var(--zahl); }
 .spielkarte { padding: 10px 0; border-top: 1px solid #1f5c49; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 #statinhalt h2 { margin-top: 28px; } #statinhalt h2:first-child { margin-top: 0; }
+
+/* Kamera */
+#kamera { height: 100%; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; padding-top: env(safe-area-inset-top); }
+#kamera header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 var(--r) 0 var(--l); }
+#kamera header button { justify-self: start; font-weight: 600; }
+#kamera h1 { font-size: 26px; }
+#kbild { flex: 1; min-height: 0; position: relative; background: #000; }
+#flaeche { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#video { position: absolute; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
+#kfuss { padding: 10px var(--r) max(12px, env(safe-area-inset-bottom)) var(--l); display: grid; gap: 8px; }
+/* Feste Höhe: Das Bild darf beim Antippen nicht verrutschen. */
+#ktext { height: 66px; overflow: hidden; font-size: 16px; line-height: 22px; }
+#kergebnis { position: absolute; left: var(--l); bottom: 12px; padding: 12px 16px 8px; border-radius: 8px; background: rgb(8 30 22 / .88); pointer-events: none; font: 700 44px/1 var(--zahl); color: var(--gelb); }
+#kergebnis small { font-size: 24px; color: var(--sisal); }
+#kknoepfe { display: flex; gap: 8px; }
+#kknoepfe .knopf { flex: 1; min-height: 52px; padding: 6px 8px; font-size: 16px; line-height: 1.15; }
+#kknoepfe .stark { flex: 1.4; }
+#kknoepfe button:disabled { opacity: .4; }
+#zoomfeld { position: absolute; inset: auto var(--r) 10px var(--l); padding: 0 14px; border-radius: 8px; background: rgb(8 30 22 / .8); display: flex; align-items: center; gap: 12px; min-height: 44px; }
+#zoomfeld input { flex: 1; accent-color: var(--rot); height: 44px; }
+#zoomfeld output { width: 46px; text-align: right; }
+@media (orientation: landscape) and (max-height: 560px) {
+  #kamera { display: grid; grid-template: auto 1fr / minmax(0, 1fr) 280px; }
+  #kamera header { grid-area: 1 / 2; } #kbild { grid-area: 1 / 1 / -1 / 2; } #kfuss { grid-area: 2 / 2; align-content: end; }
+  #kknoepfe { flex-direction: column; } #kknoepfe .knopf, #kknoepfe .stark { flex: none; min-height: 44px; }
+}

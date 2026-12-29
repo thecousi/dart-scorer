@@ -14,6 +14,9 @@ export const spielLaden = () => lies('dart.spiel', null);
 export const spielSpeichern = (s) => schreib('dart.spiel', s);
 export const spielLoeschen = () => localStorage.removeItem('dart.spiel');
 
+export const kalibrierungLaden = () => lies('dart.kalibrierung', null);
+export const kalibrierungSpeichern = (k) => schreib('dart.kalibrierung', k);
+
 export const historieLaden = () => lies('dart.historie', []);
 export const historieLoeschen = () => localStorage.removeItem('dart.historie');
 /** Legt ein beendetes Spiel ab oder nimmt es wieder heraus (eintrag = null, etwa nach Undo). */

@@ -2,7 +2,7 @@
 
 Punktezähler für Steeldarts, der komplett im Browser am Handy läuft. 301 und 501, Single oder Double Out, 1 bis 4 Spieler, Legs und Sets.
 
-Stand: Schritt 1 von 3 (manuelle Eingabe). Es folgen Kamera mit Kalibrierung und die automatische Erkennung.
+Stand: Schritt 2 von 3 (manuelle Eingabe, Kamera und Kalibrierung). Es folgt die automatische Erkennung.
 
 ## Am PC testen
 
@@ -19,7 +19,7 @@ Dann http://localhost:4173 öffnen. `npm test` prüft die Spielregeln. Es müsse
 3. Kurz warten, bis dort die Adresse steht: `https://NAME.github.io/dart-scorer/`
 4. Adresse am iPhone in **Safari** öffnen, **Teilen → Zum Home-Bildschirm**.
 
-Die Adresse nutzt HTTPS. Das braucht Safari ab Schritt 2 für die Kamera.
+Die Adresse nutzt HTTPS. Das braucht Safari für die Kamera.
 
 ## Bedienung
 
@@ -27,6 +27,14 @@ Die Adresse nutzt HTTPS. Das braucht Safari ab Schritt 2 für die Kamera.
 - Der Knopf unten rechts bedeutet „Pfeile gezogen“. Fehlende Pfeile zählen als 0. Nach drei Pfeilen kannst du auch gleich den ersten Wurf des nächsten Spielers eintippen.
 - Einen Wurf antippen, um ihn zu ändern oder zu löschen. Ältere Würfe stehen im **Verlauf**.
 - **Undo** nimmt die letzte Aktion zurück, auch eine Änderung oder „Weiter“.
+
+## Kamera kalibrieren
+
+1. Handy fest aufstellen, seitlich etwa 30–45°, ganze Scheibe im Bild. Startseite → **Kamera einrichten** → **Bild aufnehmen**.
+2. Vier Drahtkreuzungen am Außenrand des Doppelrings antippen: 20/1, 6/10, 3/19, 11/14. Ungefähr genügt, danach richtet sich das Raster an den Farben der Ringe aus und misst auch die Ringbreite.
+3. Raster und Zahlen prüfen, **Speichern**, dann Felder zum Test antippen.
+
+Wird das Handy bewegt oder der Zoom geändert, muss neu kalibriert werden.
 
 ## Daten
 
@@ -39,6 +47,8 @@ Spielstand und Statistik liegen nur auf dem Handy (localStorage). Testfotos geh�
 | `js/spiel.js` | Regeln, Undo, Änderungen, Statistik |
 | `js/checkout.js` | Checkout-Vorschläge |
 | `js/scheibe.js` | Maße und Zeichnung der Scheibe |
+| `js/geometrie.js` | Entzerrung, Feld aus Bildpunkt, automatisches Ausrichten |
+| `js/kamera.js` | Kameraseite und Kalibrierung |
 | `js/ansage.js` | Sprachansage |
 | `js/speicher.js` | Speichern am Gerät |
 | `js/app.js` | Oberfläche |

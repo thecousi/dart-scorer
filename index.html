@@ -47,8 +47,9 @@
     <div><button type="button" class="knopf leise" data-ansagetest>Ansage testen</button><p class="klein" role="status" hidden></p></div>
 
     <button class="knopf stark" id="los">Spiel starten</button>
+    <button type="button" class="knopf leise" id="zurkamera">Kamera einrichten</button>
     <button type="button" class="knopf leise" id="zurstatistik">Statistik ansehen</button>
-    <p class="klein">Version 1.1</p>
+    <p class="klein">Version 2.0</p>
   </form>
 </main>
 
@@ -77,6 +78,19 @@
     <h1>Statistik</h1>
     <div id="statinhalt"></div>
   </div>
+</main>
+
+<main id="kamera" hidden>
+  <header><button id="kzurueck">Zurück</button><h1 id="ktitel"></h1><span></span></header>
+  <div id="kbild"><video id="video" playsinline muted autoplay></video><canvas id="flaeche"></canvas>
+    <p id="kergebnis" aria-live="polite"></p>
+    <label id="zoomfeld"><span>Zoom</span><input type="range" id="zoom"><output id="zoomwert"></output></label>
+  </div>
+  <div id="kfuss">
+    <p id="ktext" aria-live="polite"></p>
+    <div id="kknoepfe"></div>
+  </div>
+  <input type="file" id="fotodatei" accept="image/*" hidden>
 </main>
 
 <dialog id="verlauf" aria-labelledby="vtitel">
