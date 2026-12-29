@@ -51,6 +51,19 @@ function kameraLage(h, b, hh) {
   };
 }
 
+/** Bild aus der alten Lage der Scheibe in die neue umrechnen. */
+export function umrechnen(bild, alt, neu) {
+  const { W, H } = neu, data = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const [u, v] = alt.zuPixel(neu.zuMillimeter([x + 0.5, y + 0.5]));
+    const fx = Math.max(0, Math.min(bild.width - 1.001, u - 0.5)), fy = Math.max(0, Math.min(bild.height - 1.001, v - 0.5));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), a = fx - x0, b = fy - y0, k = (y0 * bild.width + x0) * 4, i = (y * W + x) * 4, z = bild.width * 4;
+    for (let c = 0; c < 3; c++) data[i + c] = (bild.data[k + c] * (1 - a) + bild.data[k + 4 + c] * a) * (1 - b) + (bild.data[k + z + c] * (1 - a) + bild.data[k + z + 4 + c] * a) * b;
+    data[i + 3] = 255;
+  }
+  return { data, width: W, height: H };
+}
+
 function median(werte) {
   werte.sort((a, b) => a - b);
   return werte.length ? werte[werte.length >> 1] : 0;
@@ -135,11 +148,14 @@ export function unterschied(vorher, nachher) {
       }
     }
   }
-  const D = new Uint8Array(n), nachbarn = Int32Array.of(0, 1, -1, W, -W);
+  const D = new Uint8Array(n), dunkel = new Uint8Array(n), bunt = new Uint8Array(n), heller = new Uint8Array(n), nachbarn = Int32Array.of(0, 1, -1, W, -W);
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     const i = y * W + x, r = b[i * 4], g = b[i * 4 + 1], bl = b[i * 4 + 2];
     // Abstand zum Farbbereich der Nachbarpixel: An Drähten und Kanten bleibt Wackeln so folgenlos.
     const m = i * 3;
+    // Schwarze Felder: Ein schwarzer Pfeil hebt sich dort kaum ab.
+    if (soll[m] < 75 && soll[m + 1] < 75 && soll[m + 2] < 75) dunkel[i] = 1;
+    if (Math.max(soll[m] - soll[m + 1], soll[m + 1] - soll[m]) > 45) bunt[i] = 1; // rote und grüne Felder
     let min = Math.max(Math.abs(r - soll[m]), Math.abs(g - soll[m + 1]), Math.abs(bl - soll[m + 2]));
     if (min <= 10) { D[i] = min; continue; } // der Normalfall, spart fast die ganze Rechenzeit
     min = 0;
@@ -160,22 +176,45 @@ export function unterschied(vorher, nachher) {
       }
     }
     D[i] = min;
+    if (r > soll[m] + 8 && g > soll[m + 1] + 8 && bl > soll[m + 2] + 4) heller[i] = 1;
   }
   // Rauschen schätzen, damit dunkle Räume keine Fehlalarme auslösen.
   const probe = [];
   for (let i = 0; i < n; i += 41) probe.push(D[i]);
   probe.sort((p, q) => p - q);
   const schwelle = Math.max(20, Math.min(45, probe[Math.floor(probe.length * 0.85)] * 2.5));
+  // Auf Schwarz ist das Signal schwach, aber zusammenhängend: über 5 × 5 dunkle Pixel gemittelt sticht es heraus.
+  const glatt = glaetten(D, dunkel, W, H), dp = [];
+  for (let i = 0; i < n; i += 23) if (dunkel[i]) dp.push(glatt[i]);
+  const grenze = dp.length > 200 ? Math.max(8, Math.min(20, median(dp) * 2.2)) : 255;
   const maske = new Uint8Array(n);
   let anzahl = 0;
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     const i = y * W + x;
+    if (glatt[i] > grenze) { maske[i] = 1; anzahl++; continue; }
     if (D[i] <= schwelle) continue;
     let nah = 0;
     for (let dy = -W; dy <= W; dy += W) for (let dx = -1; dx <= 1; dx++) if (D[i + dy + dx] > schwelle) nah++;
     if (nah >= 4) { maske[i] = 1; anzahl++; }
   }
-  return { D, maske, schwelle, anteil: anzahl / n, W, H, verschoben: [vx, vy] };
+  return { D, maske, bunt, heller, dunkel, glatt, grenze, schwelle, anteil: anzahl / n, W, H, verschoben: [vx, vy] };
+}
+
+/** Mittel von D über die dunklen Pixel im Umkreis, 0 auf hellem Grund. */
+function glaetten(D, dunkel, W, H) {
+  const S = new Uint32Array((W + 1) * (H + 1)), N = new Uint32Array((W + 1) * (H + 1)), aus = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0, s = 0, z = 0; x < W; x++) {
+    const i = y * W + x, k = (y + 1) * (W + 1) + x + 1;
+    if (dunkel[i]) { s += Math.min(60, D[i]); z++; }
+    S[k] = S[k - W - 1] + s;
+    N[k] = N[k - W - 1] + z;
+  }
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    if (!dunkel[y * W + x]) continue;
+    const a = (y - 2) * (W + 1) + x - 2, b = (y + 3) * (W + 1) + x - 2, z = N[b + 5] - N[b] - N[a + 5] + N[a];
+    if (z >= 8) aus[y * W + x] = (S[b + 5] - S[b] - S[a + 5] + S[a]) / z;
+  }
+  return aus;
 }
 
 /** Zusammenhängende Flecken der Maske, größter zuerst. */
@@ -212,7 +251,8 @@ function lauf(belegt, luecke) {
 
 /**
  * Sucht im Unterschied zweier Bilder einen Pfeil.
- * Ergebnis: { art: 'nichts' | 'verdeckt' | 'unklar' | 'pfeil', ... }
+ * Ergebnis: { art: 'nichts' | 'verdeckt' | 'fremd' | 'unklar' | 'pfeil', ... }
+ * 'fremd': Licht, Schatten, Arm oder Ähnliches, jedenfalls kein Pfeil.
  * Bei 'pfeil': spitze (Pixel), mm, wurf { f, m }, sicher (true/false), grund.
  */
 export function findePfeil(diff, geo) {
@@ -223,7 +263,10 @@ export function findePfeil(diff, geo) {
   const pxMm = Math.hypot(ax - bx, ay - by) / 200;
   const teile = flecken(diff, Math.max(10, 6 * pxMm * pxMm));
   const flaeche = teile.reduce((s, t) => s + t.length, 0) / (pxMm * pxMm);
-  if (flaeche < 60) return { art: 'nichts', anteil, flaeche };
+  // Ein Pfeil hat immer deutlich veränderte Stellen (Flight, Schaft, heller Untergrund). Lichtflecken nicht.
+  let stark = 0;
+  for (const t of teile) for (const p of t) if (D[p] > 50) stark++;
+  if (flaeche < 60 || stark < 30 * pxMm * pxMm) return { art: 'nichts', anteil, flaeche };
 
   // Erwartete Richtung: Pfeile stehen ungefähr senkrecht aus der Scheibe.
   const punkte = teile.flat();
@@ -274,7 +317,7 @@ export function findePfeil(diff, geo) {
     for (const p of punkte) {
       const x = p % W, y = Math.floor(p / W), t = x * ux + y * uy, o = -x * uy + y * ux - o0;
       if (Math.abs(o) > breit * [1.7, 1.3, 1][runde] || t < t0 || t > t1) continue;
-      const k = s[Math.floor((t - t0) / TB)], g = D[p];
+      const k = s[Math.floor((t - t0) / TB)], g = 1;
       k[0] += g; k[1] += g * o; k[2] += g * o * o;
     }
     let sw = 0, st = 0, so = 0, stt = 0, sto = 0;
@@ -300,6 +343,7 @@ export function findePfeil(diff, geo) {
 
   // An der Achse entlang zur Spitze gehen und dabei der hellsten Linie folgen.
   // Zählt nur, was sich von beiden Seiten abhebt, nicht eine insgesamt leicht veränderte Fläche.
+  const { dunkel, glatt, grenze } = diff;
   const wertBei = (t, o) => {
     let sum = 0;
     for (let q = -1; q <= 1; q++) {
@@ -308,21 +352,49 @@ export function findePfeil(diff, geo) {
     }
     return sum / 3;
   };
-  const fein = schwelle * 0.7, darf = 7 * pxMm, neben = 5 * pxMm;
-  let ende = t0 + (t1 - t0) * 0.4, spur = o0, oEnde = o0;
-  for (let t = ende; t - ende <= darf || t < t1 - darf; t++) {
+  const darf = 7 * pxMm, neben = 5 * pxMm;
+  const istDunkel = (t, o) => {
+    const x = Math.round(ux * t - uy * o), y = Math.round(uy * t + ux * o);
+    return x >= 0 && y >= 0 && x < W && y < H && dunkel[y * W + x];
+  };
+  /** Liegt bei t etwas Pfeilartiges nahe der Spur? Ergebnis: seitliche Lage oder null. */
+  const treffer = (t, spur, breite) => {
+    if (istDunkel(t, spur)) {
+      let g = 0, go = 0;
+      for (let k = -breite; k <= breite; k++) {
+        const x = Math.round(ux * t - uy * (spur + k)), y = Math.round(uy * t + ux * (spur + k));
+        const v = x >= 0 && y >= 0 && x < W && y < H ? glatt[y * W + x] : 0;
+        if (v > grenze) { g++; go += spur + k; }
+      }
+      return g ? go / g : null;
+    }
+    const fein = schwelle * 0.7;
     let max = 0, g = 0, go = 0;
-    for (let k = -3; k <= 3; k++) {
+    for (let k = -breite; k <= breite; k++) {
       const v = wertBei(t, spur + k);
       if (v > max) max = v;
       if (v > fein) { g += v; go += v * (spur + k); }
     }
     const rand = (wertBei(t, spur - neben) + wertBei(t, spur + neben)) / 2;
     // Am Barrel liegen auch die Seiten auf dem Pfeil, dort reicht die Stärke allein.
-    if (max <= fein || (max < 2.2 * schwelle && max < rand * 1.5 + 5)) continue;
-    spur += (go / g - spur) * 0.2;
+    return max <= fein || (max < 2.2 * schwelle && max < rand * 1.5 + 5) ? null : go / g;
+  };
+  let ende = t0 + (t1 - t0) * 0.4, spur = o0, oEnde = o0, luecken = 0;
+  for (let t = ende; t < t1 - darf || (luecken <= darf && t - ende <= 45 * pxMm); t++) {
+    const luecke = t - ende - 1, breite = 4 + Math.min(3, Math.floor(luecke * 0.2));
+    const o = treffer(t, spur, breite);
+    // Hinter einer Lücke muss es deutlich weitergehen, einzelnes Rauschen zählt nicht.
+    let weiter = o !== null;
+    if (weiter && luecke > 3) {
+      let n = 0;
+      for (let q = 1; q <= 6; q++) if (treffer(t + q, spur, breite) !== null) n++;
+      weiter = n >= 5;
+    }
+    if (!weiter) { luecken += istDunkel(t, spur) ? 0.2 : 1; continue; }
+    spur += (o - spur) * 0.2;
     ende = t;
     oEnde = spur;
+    luecken = 0;
   }
   ende -= 0.5;
   const spitze = [ux * ende - uy * oEnde + 0.5, uy * ende + ux * oEnde + 0.5]; // Pixelmitte
@@ -331,12 +403,59 @@ export function findePfeil(diff, geo) {
   const abweichung = Math.abs(((Math.atan2(-uy, -ux) - basis) * 180 / Math.PI + 540) % 360 - 180);
   const lang = (ende - t0) / laenge;
 
+  if (lang < 0.3 || lang > 1.8 || istFremd(diff, ux, uy, ende, oEnde, pxMm)) return { art: 'fremd', anteil, flaeche };
+
+  // Ein neuer Pfeil verändert nur einen schmalen Streifen. Überall Kanten heißt: Handy bewegt.
+  let nah = 0;
+  for (const p of punkte) if (Math.abs(-(p % W) * uy + Math.floor(p / W) * ux - o0) < 32 * pxMm) nah++;
+  if (nah < punkte.length * 0.5) return { art: 'verdeckt', anteil, flaeche };
+
   let grund = '';
   if (draht < 1.5) grund = 'knapp am Draht';
   else if (lang < 0.5) grund = 'Pfeil nur teilweise sichtbar';
   else if (abweichung > 32) grund = 'Pfeil steckt ungewöhnlich schräg';
   else if (flaeche > 9000) grund = 'viel Bewegung im Bild';
   return { art: 'pfeil', spitze, richtung: [ux, uy], mm, wurf, draht, sicher: !grund, grund, anteil, flaeche };
+}
+
+/**
+ * Sieht die Veränderung aus wie etwas anderes als ein Pfeil? Gemessen an echten Pfeilen und nachgestellten Störungen:
+ * Vor dem Flight ist ein Pfeil höchstens 11 mm breit, Arme und Lichtflecken sind breiter.
+ * Licht macht alles nur heller. Das tut auch ein silberner Pfeil auf Schwarz, darum zählt es nur, wenn es breit ist.
+ * Glanz auf den roten und grünen Ringen endet an deren Rand, ein Pfeil ragt darüber hinaus.
+ */
+function istFremd({ maske, D, bunt, heller, W, H }, ux, uy, ende, o0, pxMm) {
+  const breiten = [], halb = 30 * pxMm;
+  const belegt = (t, o) => {
+    const x = Math.round(ux * t - uy * o), y = Math.round(uy * t + ux * o);
+    return x >= 0 && y >= 0 && x < W && y < H && maske[y * W + x];
+  };
+  for (let t = ende - 40 * pxMm; t < ende - 6 * pxMm; t += 2) {
+    // Nur was mit der Achse zusammenhängt, nicht Flecken daneben.
+    let n = 0;
+    for (const s of [-1, 1]) for (let k = s > 0 ? 0 : 1, luecke = 0; k <= halb && luecke <= 3; k++) {
+      if (belegt(t, o0 + s * k)) { n++; luecke = 0; } else luecke++;
+    }
+    breiten.push(n / pxMm);
+  }
+  breiten.sort((p, q) => p - q);
+  const breite = breiten[breiten.length >> 1];
+  if (breite > 13 || breiten[Math.floor(breiten.length * 0.8)] > 16) return true;
+  let stark = 0, farbig = 0, hell = 0;
+  for (let i = 0; i < D.length; i++) if (maske[i] && D[i] > 28) { stark++; farbig += bunt[i]; hell += heller[i]; }
+  return farbig > stark * 0.96 || (hell > stark * 0.96 && breite > 9.5);
+}
+
+/** Hat sich nur ein steckender Pfeil bewegt? Dann wird an einer Seite etwa so viel frei, wie an der anderen dazukommt. */
+export function istWackler(diff, altZuLeer, neuZuLeer) {
+  let frei = 0, dazu = 0;
+  for (let i = 0; i < diff.maske.length; i++) {
+    if (!diff.maske[i]) continue;
+    const alt = altZuLeer.maske[i], neu = neuZuLeer.maske[i];
+    if (alt && !neu) frei++;
+    if (neu && !alt) dazu++;
+  }
+  return frei > dazu * 0.55;
 }
 
 /** Ist die Veränderung ein verschwundener Pfeil? Dann ähnelt das neue Bild der leeren Scheibe mehr als das alte. */

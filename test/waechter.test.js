@@ -94,3 +94,64 @@ test('Handy verrutscht während der Aufnahme leicht: Felder bleiben richtig', ()
   zeige(weg(mitPfeilen(T20, T19, D16), 9, -7));
   assert.deepEqual(ereignisse, ['T20', 'T19', 'D16']);
 });
+
+test('Lichtfleck nach dem Ziehen: Scheibe gilt trotzdem als leer, kein Geisterwurf', () => {
+  const { zeige, ereignisse, w } = buehne(), fleck = kopie(leer), { width: W } = leer;
+  for (let y = 60; y < 90; y++) for (let x = 180; x < 260; x++) for (let c = 0; c < 3; c++) fleck.data[(y * W + x) * 4 + c] += 32;
+  zeige(leer);
+  zeige(mitPfeilen(D16));
+  w.voll = true;
+  zeige(mitHand(mitPfeilen(D16)));
+  zeige(fleck);
+  w.voll = false;
+  zeige(fleck, 30);
+  zeige(leer, 30);
+  assert.deepEqual(ereignisse, ['D16', 'gezogen']);
+});
+
+test('Undo nach dem Ziehen: Der nächste Pfeil schließt die fertige Aufnahme ab', () => {
+  const { zeige, ereignisse, w } = buehne();
+  zeige(leer);
+  w.voll = true;
+  w.bereit();
+  assert.match(w.text, /Weiter/);
+  const alt = w.melde;
+  w.melde = (art, d) => { if (art === 'gezogen') w.voll = false; alt(art, d); };
+  zeige(mitPfeilen(D16));
+  assert.deepEqual(ereignisse, ['gezogen', 'D16']);
+});
+
+/** Ruhiger Arm, der vom rechten Rand ins Bild ragt. */
+const mitArm = (bild) => {
+  const b = kopie(bild), { width: W, height: H } = b, y0 = Math.floor(H * 0.55);
+  for (let y = y0; y < y0 + 60; y++) for (let x = Math.floor(W * 0.72); x < W; x++) b.data.set([190, 140, 110], (y * W + x) * 4);
+  return b;
+};
+
+test('Arm steht ruhig am Bildrand: kein Wurf, danach zählt der echte Pfeil', () => {
+  const { zeige, ereignisse } = buehne();
+  zeige(leer);
+  zeige(mitArm(leer), 20);
+  zeige(leer);
+  zeige(mitPfeilen(T20));
+  assert.deepEqual(ereignisse, ['T20']);
+});
+
+test('Arm bleibt lange im Bild und geht wieder: kein Wurf, nichts geht verloren', () => {
+  const { zeige, ereignisse } = buehne();
+  zeige(leer);
+  zeige(mitPfeilen(T20));
+  zeige(mitArm(mitPfeilen(T20)), 100);
+  zeige(mitPfeilen(T20), 12);
+  zeige(mitPfeilen(T20, T19));
+  assert.deepEqual(ereignisse, ['T20', 'T19']);
+});
+
+test('Steckender Pfeil wackelt: kein neuer Wurf', () => {
+  const { zeige, ereignisse } = buehne(), schief = (n) => { const b = kopie(leer); malePfeil(b, geo, polar(...T20), { neigung: n }); return b; };
+  zeige(leer);
+  zeige(schief([0.05, -0.05]));
+  zeige(schief([0.09, -0.02]), 20);
+  zeige(schief([0.06, -0.07]), 20);
+  assert.deepEqual(ereignisse, ['T20']);
+});

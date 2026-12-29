@@ -1,7 +1,7 @@
 import { neuesSpiel, wirf, weiter, aendere, undo, berechne, wurfName, average, finishQuote, summiere, FEHLWURF } from './spiel.js';
 import { checkout } from './checkout.js';
 import { scheibeSvg } from './scheibe.js';
-import { ansageAn, ansageTesten, sprich } from './ansage.js';
+import { stimmeGesperrt, ansageAn, ansageTesten, sprich } from './ansage.js';
 import { kameraOeffnen, kameraSchliessen } from './kamera.js';
 import { autoStart, autoStopp, autoAktiv, autoNaechster, autoNeuStart, autoVoll, autoAufnahme, autoBildZeichnen } from './auto.js';
 import { kameraAus } from './strom.js';
@@ -133,6 +133,8 @@ $('form').addEventListener('submit', async (e) => {
 function spielStarten(regeln) {
   ansageAn(einst.ansage);
   spiel = neuesSpiel(regeln);
+  fotoFelder.clear(); // Testfotos des alten Spiels nicht mehr anfassen
+  verwaist = null;
   auswahl = null;
   mal = 1;
   speicher.spielSpeichern(spiel);
@@ -142,6 +144,12 @@ function spielStarten(regeln) {
   sprich(`${spiel.regeln.spieler[0]} beginnt`);
 }
 
+/** Sagt nach dem Weiterspielen den Stand an. Das schaltet am iPhone zugleich die Stimme frei. */
+function standAnsagen() {
+  const b = berechne(spiel), i = b.aktuell && !b.aktuell.fertig ? b.aktuell.spieler : b.dran;
+  sprich(`${spiel.regeln.spieler[i]}, ${b.rest[i]} Rest`);
+}
+
 $('fortsetzen').onclick = () => {
   einst.ansage = $('ansage').checked;
   if (!$('auto').disabled) einst.auto = $('auto').checked;
@@ -149,6 +157,7 @@ $('fortsetzen').onclick = () => {
   ansageAn(einst.ansage);
   zeige('spiel');
   zeichne();
+  standAnsagen();
 };
 
 // ---------- Tastenfeld ----------
@@ -181,6 +190,7 @@ function eingabe(w) {
   const neueAufnahme = berechne(spiel).aktuell?.fertig;
   // Ersetzt der Wurf einen falsch erkannten, gehört das Testfoto jetzt zu ihm.
   if (!wirf(spiel, { f: w.f, m: w.m, foto: !neueAufnahme && verwaist })) return;
+  letztesWeiter = 0;
   verwaist = null;
   if (neueAufnahme) autoNaechster();
   hinweisAuto = '';
@@ -194,6 +204,7 @@ function eingabe(w) {
 function pfeileGezogen(vonKamera = false) {
   // Ein versehentlicher Doppeltipp soll keinen Spieler überspringen.
   if (Date.now() - letztesWeiter < 700) return;
+  const offen = berechne(spiel).aktuell?.fertig === false;
   if (!weiter(spiel)) return;
   letztesWeiter = Date.now();
   verwaist = null;
@@ -205,9 +216,12 @@ function pfeileGezogen(vonKamera = false) {
   const { spieler, doubleOut } = spiel.regeln;
   const rest = b.rest[b.dran];
   const teile = [];
+  // Weniger als drei Pfeile: Die Punkte wurden noch nicht angesagt.
+  const a = b.aufnahmen.at(-1);
+  if (offen && a) teile.push(`${a.punkte} geworfen. ${a.danach} Rest`);
   if (spieler.length > 1) teile.push(spieler[b.dran]);
   if (checkout(rest, 3, doubleOut)) teile.push(`${rest} Rest`);
-  if (teile.length) sprich(teile.join(', '));
+  if (teile.length) sprich(teile.join('. '));
 }
 
 async function aendern(w) {
@@ -218,9 +232,12 @@ async function aendern(w) {
     if (!await fragen(`Dadurch verschiebt sich das Ende eines Legs. ${text[0].toUpperCase()}${text.slice(1)} ${verworfen === 1 ? 'wird' : 'werden'} gelöscht.`, 'Trotzdem ändern')) return;
   }
   aendere(spiel, i, j, w);
+  const letzte = i === spiel.aufnahmen.length - 1;
   auswahl = null;
   mal = 1;
   nachAenderung();
+  const a = berechne(spiel).aktuell;
+  if (letzte && a?.fertig) ansagen(a); // korrigierter Stand
 }
 
 function zuruecknehmen() {
@@ -244,13 +261,13 @@ function nachAenderung() {
   else if ($('ergebnis').open) $('ergebnis').close();
 }
 
-function ansagen(a) {
+function ansagen(a, vorweg = '') {
   const name = spiel.regeln.spieler[a.spieler];
   const b = berechne(spiel);
-  if (b.sieger !== null) sprich(`${a.punkte}. ${name} gewinnt das Spiel!`);
-  else if (a.ausgang === 'sieg') sprich(`${a.punkte}. ${a.satzSieg ? 'Set' : 'Leg'} für ${name}!`);
-  else if (a.ausgang === 'bust') sprich(`Überworfen. ${a.danach} Rest`);
-  else sprich(`${a.punkte}. ${a.danach} Rest`);
+  if (b.sieger !== null) sprich(`${vorweg}${a.punkte}. ${name} gewinnt das Spiel!`);
+  else if (a.ausgang === 'sieg') sprich(`${vorweg}${a.punkte}. ${a.satzSieg ? 'Set' : 'Leg'} für ${name}!`);
+  else if (a.ausgang === 'bust') sprich(`${vorweg}Überworfen. ${a.danach} Rest`);
+  else sprich(`${vorweg}${a.punkte} geworfen. ${a.danach} Rest`);
 }
 
 // ---------- Kamera zählt mit ----------
@@ -291,11 +308,12 @@ function vonKamera(art, d) {
     const id = einst.fotos ? merkeFoto(d, { f: d.wurf.f, m: d.wurf.m, sicher: d.sicher, grund: d.grund, mm: d.mm }) : null;
     if (id) fotoFelder.set(id, d.wurf);
     if (!wirf(spiel, { ...d.wurf, foto: id, unsicher: !d.sicher })) return;
+    letztesWeiter = 0;
     verwaist = null;
     hinweisAuto = '';
     nachAenderung();
     const a = berechne(spiel).aktuell;
-    if (a?.fertig) ansagen(a); else sprich(SPRICH(d.wurf) + (d.sicher ? '' : ', bitte prüfen'));
+    if (a?.fertig) ansagen(a, `${SPRICH(d.wurf)}. `); else sprich(SPRICH(d.wurf) + (d.sicher ? '' : ', bitte prüfen'));
   } else if (art === 'unklar') {
     verwaist = einst.fotos ? merkeFoto(d, null) : null;
     hinweisAuto = 'Wurf nicht erkannt, bitte eintippen';
@@ -397,6 +415,7 @@ function zeichne() {
   const pruefen = !auswahl && a?.ausgang !== 'sieg' && letzter?.unsicher;
   if (!auswahl && hinweisAuto) hinweis = hinweisAuto;
   else if (pruefen) hinweis = `${wurfName(letzter)}? Bitte prüfen`;
+  else if (!hinweis && !auswahl && autoAktiv() && stimmeGesperrt()) hinweis = 'Einmal tippen, dann spricht die App';
   $('hinweis').textContent = hinweis;
   $('hinweis').classList.toggle('pruefen', pruefen || !!hinweisAuto);
   autoVoll(b.sieger !== null || !!b.aktuell?.fertig);
@@ -585,6 +604,8 @@ function schriftMessen() {
   wurzel.style.setProperty('--hoehe', hoehe.toFixed(3));
   wurzel.style.setProperty('--versatz', versatz.toFixed(3));
 }
+
+document.addEventListener('stimme', () => { if (spiel && !$('spiel').hidden) zeichne(); });
 
 // ---------- Start ----------
 schriftMessen();

@@ -1,5 +1,5 @@
 // Verbindet Kamera und Wächter: holt laufend Bilder und gibt Ereignisse ans Spiel weiter.
-import { bauGeo } from './erkennung.js';
+import { bauGeo, umrechnen } from './erkennung.js';
 import { farbTreffer, nachfuehren, kalibriere } from './geometrie.js';
 import { raster } from './kamera.js';
 import { kalibrierungSpeichern } from './speicher.js';
@@ -86,6 +86,18 @@ function ausrichten() {
   return true;
 }
 
+/** Mitten in der Aufnahme bewegt: neu ausrichten und die gemerkten Bilder auf die neue Lage umrechnen. */
+function nachziehen(q) {
+  const alt = geo, vorher = kal.punkte;
+  if (!ausrichten()) return; // jemand steht davor, später noch einmal
+  const weg = Math.max(...kal.punkte.map((p, i) => Math.hypot((p[0] - vorher[i][0]) * q.w, (p[1] - vorher[i][1]) * q.h)));
+  if (weg < 2.5) { waechter.neuesLicht(); return; }
+  geo = bauGeo(kal, q.w, q.h);
+  gross.width = geo.W; gross.height = geo.H;
+  klein.width = Math.round(geo.W / KLEIN); klein.height = Math.round(geo.H / KLEIN);
+  waechter.umziehen(geo, (bild) => umrechnen(bild, alt, geo));
+}
+
 function vorbereiten(q) {
   const neu = `${q.w}x${q.h}`;
   if (neu === masse) return !!geo;
@@ -105,6 +117,7 @@ function vorbereiten(q) {
   klein.width = Math.round(geo.W / KLEIN); klein.height = Math.round(geo.H / KLEIN);
   k.imageSmoothingQuality = 'medium';
   waechter = new Waechter(geo, (art, daten) => {
+    if (art === 'verrutscht') { nachziehen(q); return; }
     if (art === 'leer') {
       // Bei jeder leeren Scheibe prüfen, ob sich das Handy bewegt hat, und dann neu ausrichten.
       const treffer = farbTreffer(daten.bild, geo.zuBild, geo.R);
