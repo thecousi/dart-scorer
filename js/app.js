@@ -1,7 +1,7 @@
 import { neuesSpiel, wirf, weiter, aendere, undo, berechne, wurfName, average, finishQuote, summiere, FEHLWURF } from './spiel.js';
 import { checkout } from './checkout.js';
 import { scheibeSvg } from './scheibe.js';
-import { ansageAn, sprich } from './ansage.js';
+import { ansageAn, ansageTesten, sprich } from './ansage.js';
 import * as speicher from './speicher.js';
 
 const $ = (id) => document.getElementById(id);
@@ -344,6 +344,13 @@ $('verlaufinhalt').addEventListener('click', (e) => {
 });
 
 // ---------- Menü und Ergebnis ----------
+document.querySelectorAll('[data-ansagetest]').forEach((k) => {
+  k.onclick = () => ansageTesten((text) => {
+    const p = k.nextElementSibling;
+    p.hidden = false;
+    p.textContent = text;
+  });
+});
 document.querySelectorAll('[data-zu]').forEach((k) => { k.onclick = () => k.closest('dialog').close(); });
 $('menue').onclick = () => { $('ansage2').checked = einst.ansage; oeffne($('menuedialog')); };
 $('ansage2').onchange = (e) => {
@@ -411,7 +418,23 @@ $('statinhalt').addEventListener('click', async (e) => {
   statistikZeigen();
 });
 
+// ---------- Schrift ausmessen ----------
+// Je nach Schrift sitzen Ziffern verschieden hoch in der Zeile (am iPhone deutlich zu hoch).
+// --hoehe: Ziffernhöhe, --versatz: Abstand zur Zeilenmitte, beides in em.
+function schriftMessen() {
+  const wurzel = document.documentElement;
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = `700 100px ${getComputedStyle(wurzel).getPropertyValue('--zahl')}`;
+  const m = c.measureText('0');
+  const hoehe = m.actualBoundingBoxAscent / 100;
+  const versatz = hoehe / 2 - (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 200;
+  if (!(hoehe > 0.4 && hoehe < 1.2) || !Number.isFinite(versatz)) return;
+  wurzel.style.setProperty('--hoehe', hoehe.toFixed(3));
+  wurzel.style.setProperty('--versatz', versatz.toFixed(3));
+}
+
 // ---------- Start ----------
+schriftMessen();
 $('scheibe').innerHTML = scheibeSvg();
 ansageAn(einst.ansage);
 if (spiel && berechne(spiel).sieger === null && spiel.aufnahmen.length) { zeige('spiel'); zeichne(); } else startZeigen();

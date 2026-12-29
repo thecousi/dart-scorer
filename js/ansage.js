@@ -1,29 +1,55 @@
 // Sprachansage über die eingebaute Stimme des Handys.
-// Safari erlaubt sie erst nach einem Tippen, darum spricht die App beim Spielstart.
+// Safari am iPhone ist heikel: Die erste Ansage muss direkt beim Tippen starten,
+// und speak() unmittelbar nach cancel() bleibt oft stumm.
 let an = true;
-let stimme = null;
+let laufend = null; // Verweis behalten, sonst räumt Safari die Ansage mitten im Satz weg
+let warten = 0;
 const s = globalThis.speechSynthesis;
 
-function waehleStimme() {
-  const deutsch = s.getVoices().filter((v) => v.lang.startsWith('de'));
-  stimme = deutsch.find((v) => v.lang === 'de-AT') ?? deutsch.find((v) => v.default) ?? deutsch[0] ?? null;
+function rede(text, melde) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'de-DE'; // Stimme wählt das Handy selbst
+  u.onstart = () => melde?.('start');
+  u.onend = () => melde?.('ende');
+  u.onerror = (e) => melde?.('fehler', e.error);
+  laufend = u;
+  s.resume();
+  s.speak(u);
 }
-if (s) {
-  waehleStimme();
-  s.addEventListener?.('voiceschanged', waehleStimme);
+
+function starte(text, melde) {
+  clearTimeout(warten);
+  if (s.speaking || s.pending) {
+    s.cancel();
+    warten = setTimeout(rede, 150, text, melde);
+  } else rede(text, melde);
 }
 
 export function ansageAn(wert) {
   an = wert;
-  if (!an) s?.cancel();
+  if (an || !s) return;
+  clearTimeout(warten);
+  s.cancel();
 }
 
 export function sprich(text) {
-  if (!an || !s) return;
-  s.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = stimme?.lang ?? 'de-DE';
-  if (stimme) u.voice = stimme;
-  u.rate = 1.05;
-  s.speak(u);
+  if (an && s) starte(text);
+}
+
+/** Spricht einen Probesatz und meldet verständlich, was passiert ist. */
+export function ansageTesten(zeige) {
+  if (!s) return zeige('Dieser Browser kann nicht sprechen.');
+  let begonnen = false;
+  zeige('Ansage wird gestartet …');
+  const frist = setTimeout(() => {
+    if (!begonnen) zeige('Keine Reaktion vom Handy. Schließe die App ganz, öffne sie neu und teste noch einmal.');
+  }, 4000);
+  starte('Einhundertachtzig', (art, fehler) => {
+    clearTimeout(frist);
+    if (art === 'fehler') zeige(`Fehler bei der Ansage: ${fehler}`);
+    else {
+      begonnen = true;
+      zeige('Das Handy spricht. Hörst du nichts, schalte den Stummmodus aus und stell die Lautstärke lauter.');
+    }
+  });
 }

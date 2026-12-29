@@ -44,9 +44,11 @@
     <div class="zaehler"><span id="lbsets">Sets zum Sieg</span>
       <button type="button" data-stufe="sets" data-um="-1" aria-label="Weniger Sets">−</button><output id="sets" aria-labelledby="lbsets"></output><button type="button" data-stufe="sets" data-um="1" aria-label="Mehr Sets">+</button></div>
     <label class="schalter"><span>Sprachansage</span><input type="checkbox" id="ansage" role="switch"></label>
+    <div><button type="button" class="knopf leise" data-ansagetest>Ansage testen</button><p class="klein" role="status" hidden></p></div>
 
     <button class="knopf stark" id="los">Spiel starten</button>
     <button type="button" class="knopf leise" id="zurstatistik">Statistik ansehen</button>
+    <p class="klein">Version 1.1</p>
   </form>
 </main>
 
@@ -86,6 +88,7 @@
 <dialog id="menuedialog" aria-labelledby="mtitel">
   <div class="kopf"><h2 id="mtitel">Menü</h2><button data-zu>Schließen</button></div>
   <label class="schalter"><span>Sprachansage</span><input type="checkbox" id="ansage2" role="switch"></label>
+  <button type="button" class="knopf leise" data-ansagetest>Ansage testen</button><p class="klein" role="status" hidden></p>
   <button class="knopf leise" id="zumstart">Zur Startseite, Spiel bleibt gespeichert</button>
   <button class="knopf leise" id="abbrechen">Spiel abbrechen</button>
 </dialog>

@@ -4,6 +4,7 @@
   --filz: #0b3b2c; --filz2: #135240; --nacht: #11130f; --sisal: #f6e8c6; --matt: #b5c9b4;
   --rot: #d5281f; --gelb: #ffd34d;
   --zahl: "DIN Condensed", "Avenir Next Condensed", "Bahnschrift Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
+  --hoehe: .72; --versatz: 0;
   --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right));
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -60,7 +61,7 @@ legend { padding: 0; margin-bottom: 8px; color: var(--matt); font-size: 15px; }
 #anzeige { flex: 1; min-height: 0; display: flex; flex-direction: column; text-align: center; }
 #name { font-size: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #restfeld { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; overflow: hidden; }
-#rest { font: 700 min(112cqh, 62cqw)/.8 var(--zahl); font-variant-numeric: tabular-nums; }
+#rest { font: 700 min(82cqh / var(--hoehe), 62cqw)/1 var(--zahl); translate: 0 calc(var(--versatz) * 1em); font-variant-numeric: tabular-nums; }
 #hinweis { min-height: 30px; font: 700 24px/30px var(--zahl); color: var(--gelb); }
 #spiel.bust #rest { color: #ff8a80; }
 #wuerfe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -78,12 +79,13 @@ legend { padding: 0; margin-bottom: 8px; color: var(--matt); font-size: 15px; }
 #tasten { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: minmax(44px, 7.2dvh); gap: 5px; }
 #tasten button { min-height: 0; border-radius: 7px; background: var(--nacht); font: 700 25px/1 var(--zahl); }
 #tasten button:active { background: #3a3f36; }
+#tasten button, #wuerfe button { padding-top: calc(var(--versatz) * 2em); }
 #tasten .breit { grid-column: span 2; }
 #tasten .d { background: #0a7a48; } #tasten .t { background: #a81f18; }
 #tasten button[aria-pressed=true] { background: var(--sisal); color: var(--nacht); }
 #tasten button:disabled { opacity: .35; }
 #tasten .neben { background: var(--filz2); font-size: 20px; }
-#tasten .weiter { background: var(--filz2); font-size: 20px; line-height: 1.05; padding: 0 4px; overflow: hidden; }
+#tasten .weiter { background: var(--filz2); font-size: 20px; line-height: 1.05; padding-inline: 4px; overflow: hidden; }
 #tasten .weiter.jetzt { background: var(--rot); color: #fff; }
 
 @media (orientation: landscape) and (max-height: 560px) {
