@@ -1,0 +1,4 @@
+node_modules/
+# Testfotos bleiben privat und kommen nie ins öffentliche Repository
+testfotos/
+*.zip

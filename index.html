@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Dart-Scorer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Punktezähler für Steeldarts: 301 und 501 für 1 bis 4 Spieler.">
+<meta name="theme-color" content="#0b3b2c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dart-Scorer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="start" class="seite" hidden>
+  <div id="scheibe"></div>
+  <form id="form" class="inhalt" autocomplete="off">
+    <h1>Neues Spiel</h1>
+    <button type="button" id="fortsetzen" class="knopf hell" hidden></button>
+
+    <fieldset class="wahl">
+      <legend>Punkte</legend>
+      <label><input type="radio" name="start" value="301"><span>301</span></label>
+      <label><input type="radio" name="start" value="501"><span>501</span></label>
+    </fieldset>
+    <fieldset class="wahl">
+      <legend>Beenden mit</legend>
+      <label><input type="radio" name="out" value="double"><span>Double Out</span></label>
+      <label><input type="radio" name="out" value="single"><span>Single Out</span></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Spieler, in Wurfreihenfolge</legend>
+      <div id="spielerliste"></div>
+      <button type="button" id="spielerplus" class="knopf leise">Spieler hinzufügen</button>
+    </fieldset>
+
+    <div class="zaehler"><span id="lblegs">Legs zum Set-Gewinn</span>
+      <button type="button" data-stufe="legs" data-um="-1" aria-label="Weniger Legs">−</button><output id="legs" aria-labelledby="lblegs"></output><button type="button" data-stufe="legs" data-um="1" aria-label="Mehr Legs">+</button></div>
+    <div class="zaehler"><span id="lbsets">Sets zum Sieg</span>
+      <button type="button" data-stufe="sets" data-um="-1" aria-label="Weniger Sets">−</button><output id="sets" aria-labelledby="lbsets"></output><button type="button" data-stufe="sets" data-um="1" aria-label="Mehr Sets">+</button></div>
+    <label class="schalter"><span>Sprachansage</span><input type="checkbox" id="ansage" role="switch"></label>
+
+    <button class="knopf stark" id="los">Spiel starten</button>
+    <button type="button" class="knopf leise" id="zurstatistik">Statistik ansehen</button>
+  </form>
+</main>
+
+<main id="spiel" hidden>
+  <header>
+    <button id="menue" aria-haspopup="dialog">Menü</button>
+    <p id="legstand"></p>
+    <button id="verlaufauf" aria-haspopup="dialog">Verlauf</button>
+  </header>
+  <section id="anzeige">
+    <h1 id="name"></h1>
+    <div id="restfeld"><output id="rest"></output></div>
+    <p id="hinweis" aria-live="polite"></p>
+  </section>
+  <div id="wuerfe">
+    <button data-wurf="0"></button><button data-wurf="1"></button><button data-wurf="2"></button>
+    <p><span>Aufnahme</span><b id="summe"></b></p>
+  </div>
+  <ol id="stand"></ol>
+  <div id="tasten"></div>
+</main>
+
+<main id="statistik" class="seite" hidden>
+  <div class="inhalt">
+    <button class="knopf leise zurueck" id="statzurueck">Zurück</button>
+    <h1>Statistik</h1>
+    <div id="statinhalt"></div>
+  </div>
+</main>
+
+<dialog id="verlauf" aria-labelledby="vtitel">
+  <div class="kopf"><h2 id="vtitel">Verlauf</h2><button data-zu>Schließen</button></div>
+  <p class="klein">Tippe einen Wurf an, um ihn zu ändern.</p>
+  <div id="verlaufinhalt"></div>
+</dialog>
+
+<dialog id="menuedialog" aria-labelledby="mtitel">
+  <div class="kopf"><h2 id="mtitel">Menü</h2><button data-zu>Schließen</button></div>
+  <label class="schalter"><span>Sprachansage</span><input type="checkbox" id="ansage2" role="switch"></label>
+  <button class="knopf leise" id="zumstart">Zur Startseite, Spiel bleibt gespeichert</button>
+  <button class="knopf leise" id="abbrechen">Spiel abbrechen</button>
+</dialog>
+
+<dialog id="ergebnis" aria-labelledby="etitel">
+  <div class="kopf"><h2 id="etitel"></h2><button data-zu>Schließen</button></div>
+  <div id="ergebnisinhalt"></div>
+  <button class="knopf stark" id="revanche">Revanche</button>
+  <button class="knopf leise" id="neu">Neues Spiel</button>
+  <button class="knopf leise" id="ergebnisundo">Letzten Wurf zurücknehmen</button>
+</dialog>
+
+<dialog id="frage" aria-labelledby="fragetext">
+  <p id="fragetext"></p>
+  <button class="knopf stark" id="frageja"></button>
+  <button class="knopf leise" id="fragenein">Abbrechen</button>
+</dialog>
+
+<noscript>Diese App braucht JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

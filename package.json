@@ -1,0 +1,10 @@
+{
+  "name": "dart-scorer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node werkzeug/server.js",
+    "icons": "node werkzeug/icons.js"
+  }
+}
