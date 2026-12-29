@@ -34,7 +34,7 @@ Die Adresse nutzt HTTPS. Das braucht Safari für die Kamera.
 2. Vier Drahtkreuzungen am Außenrand des Doppelrings antippen: 20/1, 6/10, 3/19, 11/14. Ungefähr genügt, danach richtet sich das Raster an den Farben der Ringe aus und misst auch die Ringbreite.
 3. Raster und Zahlen prüfen, **Speichern**, dann Felder zum Test antippen.
 
-Wird das Handy bewegt oder der Zoom geändert, muss neu kalibriert werden.
+Die Kalibrierung bleibt gespeichert. Beim Start sucht die App die Scheibe im Bild und legt das Raster neu darauf, auch wenn Handy oder Zoom sich etwas verändert haben. Nur wenn das nicht klappt, neu kalibrieren. Im Spiel zeigt ein Tippen auf die Statuszeile das Kamerabild mit Raster.
 
 ## Kamera zählt mit
 

@@ -57,9 +57,9 @@ function median(werte) {
 }
 
 /** Um wie viele Pixel ist b gegen a verrutscht (Scheibe oder Handy leicht bewegt)? */
-function verschiebung(a, b, W, H, weit = 5) {
+function verschiebung(a, b, W, H, weit = 12) {
   const stellen = [];
-  for (let y = 12; y < H - 12; y += 6) for (let x = 12 + (y % 5); x < W - 12; x += 7) {
+  for (let y = 14; y < H - 14; y += 6) for (let x = 14 + (y % 5); x < W - 14; x += 7) {
     const i = (y * W + x) * 4 + 1;
     const g = Math.abs(a[i + 8] - a[i - 8]) + Math.abs(a[i + W * 8] - a[i - W * 8]);
     if (g > 60) stellen.push(i);
@@ -74,10 +74,16 @@ function verschiebung(a, b, W, H, weit = 5) {
     return s;
   };
   let best = [0, 0], min = kosten(0, 0) * 0.97; // im Zweifel nicht verschieben
-  for (let dy = -weit; dy <= weit; dy++) for (let dx = -weit; dx <= weit; dx++) {
-    const k = kosten(dx, dy);
-    if (k < min) { min = k; best = [dx, dy]; }
-  }
+  // Erst grob, dann auf den Pixel genau.
+  const suche = (mx, my, r, s) => {
+    for (let dy = my - r; dy <= my + r; dy += s) for (let dx = mx - r; dx <= mx + r; dx += s) {
+      const k = kosten(dx, dy);
+      if (k < min) { min = k; best = [dx, dy]; }
+    }
+  };
+  suche(0, 0, 1, 1);
+  suche(0, 0, weit, 2);
+  suche(...best, 1, 1);
   return best;
 }
 

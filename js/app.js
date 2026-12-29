@@ -3,7 +3,7 @@ import { checkout } from './checkout.js';
 import { scheibeSvg } from './scheibe.js';
 import { ansageAn, ansageTesten, sprich } from './ansage.js';
 import { kameraOeffnen, kameraSchliessen } from './kamera.js';
-import { autoStart, autoStopp, autoAktiv, autoNaechster, autoNeuStart, autoVoll, autoAufnahme } from './auto.js';
+import { autoStart, autoStopp, autoAktiv, autoNaechster, autoNeuStart, autoVoll, autoAufnahme, autoBildZeichnen } from './auto.js';
 import { kameraAus } from './strom.js';
 import { fotoSpeichern, wahrheit, fotoStand, fotosLoeschen, fotosAlsZip } from './fotos.js';
 import * as speicher from './speicher.js';
@@ -59,7 +59,8 @@ function startZeigen() {
   const kal = kalibriert();
   $('auto').checked = einst.auto && kal;
   $('auto').disabled = !kal;
-  $('autohinweis').textContent = kal ? '' : 'Zuerst unten die Kamera einrichten';
+  const wann = speicher.kalibrierungLaden()?.datum;
+  $('autohinweis').textContent = kal ? `Kalibrierung gespeichert${wann ? ` am ${new Date(wann).toLocaleString('de-AT', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}` : 'Zuerst unten die Kamera einrichten';
   spielerZeichnen();
   stufenZeichnen();
   const offen = spiel && berechne(spiel).sieger === null;
@@ -257,7 +258,21 @@ let hinweisAuto = '';
 let verwaist = null;            // Testfoto, dessen Wurf zurückgenommen wurde
 const fotoFelder = new Map();   // Testfoto → zuletzt gemerktes Feld
 
-const kalibriert = () => { const k = speicher.kalibrierungLaden(); return !!k && !k.ausDatei; };
+const kalibriert = () => !!speicher.kalibrierungLaden();
+
+/** Zeigt im Spiel, was die Kamera sieht. */
+function bildZeigen() {
+  if (!autoAktiv()) return;
+  oeffne($('bilddialog'));
+  const male = () => {
+    if (!$('bilddialog').open) return;
+    autoBildZeichnen($('bildflaeche'));
+    setTimeout(male, 150);
+  };
+  male();
+}
+$('autostatus').onclick = bildZeigen;
+$('livebild').onclick = () => { $('menuedialog').close(); bildZeigen(); };
 
 function autoSchalten() {
   const soll = einst.auto && kalibriert();
@@ -351,7 +366,7 @@ $('floeschen').onclick = async () => {
   await fotosLoeschen();
   fotosZeigen();
 };
-$('auto2').onchange = (e) => { einst.auto = e.target.checked; speicher.einstellungenSpeichern(einst); autoSchalten(); $('scheibeleer').hidden = !autoAktiv(); };
+$('auto2').onchange = (e) => { einst.auto = e.target.checked; speicher.einstellungenSpeichern(einst); autoSchalten(); $('livebild').hidden = $('scheibeleer').hidden = !autoAktiv(); };
 $('scheibeleer').onclick = () => { $('menuedialog').close(); autoNeuStart(); };
 
 // ---------- Spielanzeige ----------
@@ -487,7 +502,7 @@ $('menue').onclick = () => {
   $('ansage2').checked = einst.ansage;
   $('auto2').checked = einst.auto && kalibriert();
   $('auto2').disabled = !kalibriert();
-  $('scheibeleer').hidden = !autoAktiv();
+  $('livebild').hidden = $('scheibeleer').hidden = !autoAktiv();
   oeffne($('menuedialog')); };
 $('ansage2').onchange = (e) => {
   einst.ansage = e.target.checked;

@@ -7,6 +7,7 @@
 //   wurf     { wurf, sicher, grund, mm, vorher, nachher }
 //   unklar   { vorher, nachher }           etwas hat sich verändert, aber kein Pfeil erkennbar
 //   gezogen  { schonWeiter }               Scheibe ist wieder leer
+import { feldAn, drahtAbstand } from './geometrie.js';
 import { unterschied, findePfeil, istEntfernt, beiAnderemPfeil } from './erkennung.js';
 
 const RUHE = 3;          // so viele ruhige Bilder vor einer Auswertung
@@ -163,6 +164,15 @@ export class Waechter {
       if (r.flaeche > 300 && !this.voll) this.melde('unklar', { vorher, nachher: bild });
       this.bereit();
       return true;
+    }
+    const [vx, vy] = altZuLeer?.verschoben ?? [0, 0];
+    if (vx || vy) {
+      // Das Handy hat sich seit der leeren Scheibe leicht bewegt, das Raster gilt für die leere.
+      r.spitze = [r.spitze[0] - vx, r.spitze[1] - vy];
+      r.mm = geo.zuMillimeter(r.spitze);
+      r.wurf = feldAn(r.mm, geo.R);
+      r.draht = drahtAbstand(r.mm, geo.R);
+      if (r.draht < 1.5) { r.sicher = false; r.grund ||= 'knapp am Draht'; }
     }
     if (altZuLeer && beiAnderemPfeil(altZuLeer, r.spitze)) { r.sicher = false; r.grund = 'dicht an anderem Pfeil'; }
     this.pfeile++;

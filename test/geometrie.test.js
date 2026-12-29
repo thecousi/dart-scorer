@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PASSPUNKTE, polar, kalibriere, bildeAb, feldAn, drahtAbstand, farbTreffer, feinabstimmung } from '../js/geometrie.js';
+import { PASSPUNKTE, polar, kalibriere, bildeAb, feldAn, drahtAbstand, farbTreffer, feinabstimmung, nachfuehren } from '../js/geometrie.js';
 import { REIHENFOLGE, farbeAn } from '../js/scheibe.js';
 import { wurfName } from '../js/spiel.js';
 
@@ -84,4 +84,21 @@ test('Feinabstimmung misst breitere Ringe mit', () => {
   assert.ok(Math.abs(r.radien.tripleAussen - 107) < 0.7, String(r.radien.tripleAussen));
   r.punkte.forEach((p, i) => nahe(bildeAb(soll.zuMm, p), PASSPUNKTE[i].mm, 1));
   assert.deepEqual(feldAn(polar(97.8, 0), r.radien), { f: 20, m: 3 });
+});
+
+test('gespeicherte Kalibrierung wird in einem verschobenen, anders gezoomten Bild wiedergefunden', () => {
+  const W = 600, H = 800, z = 0.8, du = 0.06, dv = -0.05;
+  const alt = [[0.571, 0.233], [0.718, 0.465], [0.505, 0.611], [0.331, 0.364]];
+  const neu = alt.map(([u, v]) => [(u - 0.5) * z + 0.5 + du, (v - 0.5) * z + 0.5 + dv]);
+  const { zuMm } = kalibriere(neu), data = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const f = farbeAn(...bildeAb(zuMm, [(x + 0.5) / W, (y + 0.5) / H])) ?? '#5a8cc8', i = (y * W + x) * 4;
+    for (let c = 0; c < 3; c++) data[i + c] = parseInt(f.slice(1 + 2 * c, 3 + 2 * c), 16);
+    data[i + 3] = 255;
+  }
+  const r = nachfuehren({ data, width: W, height: H }, { punkte: alt, format: 0.75 });
+  assert.ok(r);
+  const k = kalibriere(r.punkte);
+  neu.forEach((p, i) => { const m = bildeAb(k.zuMm, p), s = PASSPUNKTE[i].mm; assert.ok(Math.hypot(m[0] - s[0], m[1] - s[1]) < 2.5); });
+  assert.equal(nachfuehren({ data: new Uint8ClampedArray(W * H * 4).fill(120), width: W, height: H }, { punkte: alt, format: 0.75 }), null);
 });

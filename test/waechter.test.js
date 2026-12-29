@@ -78,3 +78,19 @@ test('Hand vor der leeren Scheibe löst nichts aus', () => {
   zeige(leer);
   assert.deepEqual(ereignisse, []);
 });
+
+test('Handy verrutscht während der Aufnahme leicht: Felder bleiben richtig', () => {
+  const { zeige, ereignisse } = buehne(), weg = (b, dx, dy) => {
+    const c = kopie(b), { width: W, height: H } = b;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (Math.min(H - 1, Math.max(0, y - dy)) * W + Math.min(W - 1, Math.max(0, x - dx))) * 4;
+      c.data.set(b.data.subarray(i, i + 4), (y * W + x) * 4);
+    }
+    return c;
+  };
+  zeige(leer);
+  zeige(weg(mitPfeilen(T20), 6, -4));
+  zeige(weg(mitPfeilen(T20, T19), 6, -4));
+  zeige(weg(mitPfeilen(T20, T19, D16), 9, -7));
+  assert.deepEqual(ereignisse, ['T20', 'T19', 'D16']);
+});

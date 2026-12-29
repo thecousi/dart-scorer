@@ -1,13 +1,17 @@
 // Verbindet Kamera und Wächter: holt laufend Bilder und gibt Ereignisse ans Spiel weiter.
 import { bauGeo } from './erkennung.js';
-import { farbTreffer } from './geometrie.js';
+import { farbTreffer, nachfuehren, kalibriere } from './geometrie.js';
+import { raster } from './kamera.js';
+import { kalibrierungSpeichern } from './speicher.js';
 import { Waechter } from './waechter.js';
-import { kameraAn, kameraAus, kameraBild, kameraLaeuft, zoomAuf, zoomBereich } from './strom.js';
+import { kameraAn, kameraAus, kameraBild, kameraLaeuft, zoomAuf, zoomBereich, ganzesBild } from './strom.js';
 
 const TAKT = 110; // ms zwischen zwei Bildern
 const KLEIN = 6;  // Verkleinerung für die Bewegungserkennung
 
 let kal = null, melde = () => {}, waechter = null, geo = null, masse = '', uhr = 0, an = false, voll = false;
+let guete = 0;       // wie gut das Raster beim Ausrichten saß
+let letzte = null;   // zuletzt erkannter Wurf, fürs Livebild
 const gross = document.createElement('canvas'), klein = document.createElement('canvas');
 const g = gross.getContext('2d', { willReadFrequently: true }), k = klein.getContext('2d', { willReadFrequently: true });
 
@@ -25,6 +29,7 @@ export async function autoStart(kalibrierung, rueckruf) {
 }
 async function starteKamera() {
   status('Kamera startet');
+  pause = 0;
   const fehler = await kameraAn();
   if (!an) { kameraAus(); return; }
   if (fehler) { status(fehler, true); return; }
@@ -50,6 +55,7 @@ export function autoVoll(wert) {
   if (waechter.leer) waechter.bereit();
 }
 
+let pause = 0;
 function takt() {
   if (!an) return;
   const beginn = performance.now(), q = kameraBild();
@@ -71,20 +77,42 @@ function takt() {
   uhr = setTimeout(takt, Math.max(20, TAKT - (performance.now() - beginn)));
 }
 
+/** Legt das gespeicherte Raster auf die Scheibe im aktuellen Bild. Dauert etwa eine Sekunde. */
+function ausrichten() {
+  const bild = ganzesBild(), r = bild && nachfuehren(bild, kal);
+  if (!r) return false;
+  kal = { ...kal, ...r, ausDatei: false, format: bild.width / bild.height };
+  kalibrierungSpeichern(kal);
+  return true;
+}
+
 function vorbereiten(q) {
   const neu = `${q.w}x${q.h}`;
   if (neu === masse) return !!geo;
+  geo = null;
+  if (performance.now() < pause) return false;
+  if (!ausrichten()) {
+    status('Scheibe nicht gefunden: frei machen oder neu kalibrieren', true);
+    pause = performance.now() + 2000;
+    return false;
+  }
+  geo = bauGeo(kal, q.w, q.h);
+  if (!geo) return false;
   masse = neu;
-  geo = Math.abs(kal.format - q.w / q.h) < 0.01 ? bauGeo(kal, q.w, q.h) : null;
-  if (!geo) { status('Handy anders gedreht als bei der Kalibrierung', true); return false; }
+  letzte = null;
+  guete = 0;
   gross.width = geo.W; gross.height = geo.H;
   klein.width = Math.round(geo.W / KLEIN); klein.height = Math.round(geo.H / KLEIN);
   k.imageSmoothingQuality = 'medium';
   waechter = new Waechter(geo, (art, daten) => {
     if (art === 'leer') {
+      // Bei jeder leeren Scheibe prüfen, ob sich das Handy bewegt hat, und dann neu ausrichten.
       const treffer = farbTreffer(daten.bild, geo.zuBild, geo.R);
-      waechter.warnung = treffer < 0.3 ? 'Raster passt nicht mehr, bitte neu kalibrieren' : '';
+      letzte = null;
+      if (!guete) guete = treffer;
+      else if (treffer < guete - 0.05) { masse = ''; status('Raster wird nachgezogen'); return; }
     }
+    if (art === 'wurf') letzte = daten;
     melde(art, daten);
   });
   waechter.voll = voll;
@@ -96,3 +124,25 @@ document.addEventListener('visibilitychange', () => {
   // iOS friert die Kamera im Hintergrund ein, danach wird neu gestartet.
   if (document.visibilityState === 'hidden') { clearTimeout(uhr); kameraAus(); } else if (!kameraLaeuft()) starteKamera();
 });
+
+/** Zeichnet Kamerabild, Raster und die zuletzt erkannte Spitze. */
+export function autoBildZeichnen(c) {
+  const q = kameraBild();
+  if (!q) return;
+  const a = geo?.ausschnitt ?? { x: 0, y: 0, w: q.w, h: q.h }, x = c.getContext('2d');
+  c.width = Math.min(1000, a.w);
+  c.height = Math.round(c.width * a.h / a.w);
+  x.drawImage(q.bild, a.x, a.y, a.w, a.h, 0, 0, c.width, c.height);
+  if (!geo) return;
+  const k = kalibriere(kal.punkte);
+  raster(x, k.zuBild, kal.radien, ([u, v]) => [(u * q.w - a.x) / a.w * c.width, (v * q.h - a.y) / a.h * c.height], 1.5);
+  if (!letzte) return;
+  const f = c.width / geo.W, [sx, sy] = letzte.spitze.map((v) => v * f);
+  x.strokeStyle = '#ffd34d';
+  x.lineWidth = 4;
+  x.beginPath();
+  x.arc(sx, sy, 16, 0, 7);
+  x.moveTo(sx, sy);
+  x.lineTo(sx - letzte.richtung[0] * 120, sy - letzte.richtung[1] * 120);
+  x.stroke();
+}

@@ -1,8 +1,8 @@
 // Kameraseite: Livebild, Kalibrierung mit vier Punkten, Test durch Antippen.
-import { PASSPUNKTE, kalibriere, bildeAb, feldAn, drahtAbstand, feinabstimmung, farbTreffer, polar } from './geometrie.js';
+import { PASSPUNKTE, kalibriere, bildeAb, feldAn, drahtAbstand, feinabstimmung, farbTreffer, nachfuehren, polar } from './geometrie.js';
 import { RADIUS, REIHENFOLGE } from './scheibe.js';
 import { wurfName, wert } from './spiel.js';
-import { video, kameraAn, kameraAus, kameraBild, kameraLaeuft, zoomBereich, zoomAuf } from './strom.js';
+import { video, kameraAn, kameraAus, kameraBild, kameraLaeuft, zoomBereich, zoomAuf, ganzesBild } from './strom.js';
 import { kalibrierungLaden, kalibrierungSpeichern } from './speicher.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,21 +23,44 @@ let griff = null;       // laufende Fingerbewegung
 let offen = false;
 let meldung = '';
 let zoom = kal?.zoom ?? 1;
+let sitzt = null;       // Kalibrierung, die im Livebild wiedergefunden wurde
+let suche = 0;
 
 // ---------- Kamera ----------
 async function kameraStarten() {
-  if (kameraLaeuft()) { await zoomEinrichten(); zeichneBedienung(); return; }
+  if (kameraLaeuft()) { await zoomEinrichten(); zeichneBedienung(); wiederfinden(); return; }
   melde('Kamera startet …');
   const fehler = await kameraAn();
   if (!offen) return;
   if (!fehler) await zoomEinrichten();
   melde(fehler && `${fehler} Du kannst stattdessen ein Foto laden.`);
+  if (!fehler) wiederfinden();
+}
+
+/** Sucht die Scheibe im Livebild und legt das gespeicherte Raster neu darauf. */
+function wiederfinden(warte = 900) {
+  clearTimeout(suche);
+  sitzt = null;
+  if (!kal) return;
+  meldung = 'Gespeicherte Kalibrierung wird gesucht …';
+  zeichneBedienung();
+  suche = setTimeout(() => {
+    if (!offen || standbild || phase !== 'live') return;
+    const bild = ganzesBild();
+    if (!bild) { wiederfinden(500); return; }
+    const r = nachfuehren(bild, kal);
+    if (r) {
+      sitzt = kal = { ...kal, ...r, zoom, ausDatei: false, format: bild.width / bild.height };
+      kalibrierungSpeichern(kal);
+    }
+    melde(r ? '' : 'Die Kalibrierung ist gespeichert, aber die Scheibe ist im Bild nicht zu finden. Ist sie ganz zu sehen, dann kalibriere neu.');
+  }, warte);
 }
 
 async function zoomEinrichten() {
   const bereich = zoomBereich();
   $('zoomfeld').dataset.da = bereich ? '1' : '';
-  if (!bereich) { zoom = 1; return; }
+  if (!bereich) return;
   const regler = $('zoom');
   regler.min = bereich.min;
   regler.max = Math.min(bereich.max, bereich.min * 5);
@@ -50,7 +73,7 @@ async function zoomSetzen() {
   $('zoomwert').textContent = `${zoom.toLocaleString('de-AT', { maximumFractionDigits: 1 })}×`;
   await zoomAuf(zoom);
 }
-$('zoom').addEventListener('input', (e) => { zoom = +e.target.value; zoomSetzen(); zeichneBedienung(); });
+$('zoom').addEventListener('input', (e) => { zoom = +e.target.value; zoomSetzen(); wiederfinden(700); });
 
 document.addEventListener('visibilitychange', () => {
   if (!offen) return;
@@ -76,9 +99,15 @@ function aufnehmen(bild, w, h) {
 
 const pixel = (c) => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
 
-/** Passt die gespeicherte Kalibrierung zum aktuellen Bild (gleiches Format, gleicher Zoom)? */
+/** Liegt die Kalibrierung auf dem aktuellen Bild? */
 function passt(q) {
-  return kal && q && Math.abs(kal.format - q.w / q.h) < 0.01 && (!!standbild || (!kal.ausDatei && Math.abs((kal.zoom ?? 1) - zoom) < 0.03));
+  return kal && q && Math.abs(kal.format - q.w / q.h) < 0.01 && (!!standbild || sitzt === kal);
+}
+
+/** Weniger als 1,2 Bildpunkte je Millimeter: Pfeilspitzen sind dann kaum noch zu sehen. */
+function klein(q) {
+  const k = kalibriere(kal.punkte), [a, b] = [bildeAb(k.zuBild, polar(170, 0)), bildeAb(k.zuBild, polar(170, 180))];
+  return Math.hypot((a[0] - b[0]) * q.w, (a[1] - b[1]) * q.h) / 340 < 1.2;
 }
 
 // ---------- Zeichnen ----------
@@ -88,7 +117,7 @@ function lage(q) {
   return { x: (B - q.w * s) / 2, y: (H - q.h * s) / 2, w: q.w * s, h: q.h * s };
 }
 
-function raster(ctx, zuBild, R, nach, staerke = 1) {
+export function raster(ctx, zuBild, R, nach, staerke = 1) {
   const linie = (pts) => {
     ctx.beginPath();
     pts.forEach((p, i) => { const [x, y] = nach(bildeAb(zuBild, p)); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
@@ -256,9 +285,8 @@ function zeichneBedienung() {
   let titel = 'Kamera', text = meldung, ergebnis = '';
   if (phase === 'live') {
     if (!text) {
-      text = passt(q) ? 'Liegt das Raster noch auf den Drähten? Dann ist alles bereit. Sonst neu kalibrieren.'
-        : kal && !kal.ausDatei && q ? 'Zoom oder Ausrichtung ist anders als bei der Kalibrierung. Stell es zurück oder kalibriere neu.'
-          : 'Stell das Handy fest auf, sodass die ganze Scheibe im Bild ist. Dann nimm ein Bild auf.';
+      text = passt(q) ? `Kalibrierung gespeichert und Scheibe gefunden.${klein(q) ? ' Die Scheibe ist aber recht klein: Zoom näher heran.' : ' Liegt das Raster auf den Drähten, ist alles bereit.'}`
+        : 'Stell das Handy fest auf, sodass die ganze Scheibe im Bild ist. Dann nimm ein Bild auf.';
     }
     knoepfe.push(['aufnahme', kal ? 'Neu kalibrieren' : 'Bild aufnehmen', !q]);
     if (passt(q)) knoepfe.unshift(['pruefen', 'Felder testen']);
@@ -270,7 +298,7 @@ function zeichneBedienung() {
     knoepfe.push(['speichern', 'Speichern', punkte.length < 4 || !kalibriere(punkte)], ['vonvorne', 'Von vorne', !punkte.length], ['abbruch', 'Abbrechen']);
   } else {
     titel = 'Felder testen';
-    text = 'Tippe auf ein beliebiges Feld im Bild.';
+    text = standbild ? 'Gespeichert. Tippe zum Testen auf ein beliebiges Feld im Bild.' : 'Tippe auf ein beliebiges Feld im Bild.';
     if (probe && passt(q)) {
       const mm = bildeAb(kalibriere(kal.punkte).zuMm, probe);
       const w = feldAn(mm, kal.radien), d = drahtAbstand(mm, kal.radien);
@@ -281,6 +309,7 @@ function zeichneBedienung() {
     if (standbild) knoepfe.push(['aufnahme2', 'Neues Bild', !kameraLaeuft() && !navigator.mediaDevices]);
   }
   $('ktitel').textContent = titel;
+  $('kinfo').textContent = phase === 'live' && q ? `${q.w} × ${q.h}` : '';
   $('ktext').textContent = text;
   $('kergebnis').innerHTML = ergebnis;
   $('kergebnis').hidden = phase !== 'pruefen' || !ergebnis;
@@ -309,8 +338,10 @@ const TASTEN = {
   aufnahme2() { standbild = null; probe = null; kameraStarten(); },
   pruefen() { phase = 'pruefen'; probe = null; meldung = ''; },
   speichern() {
-    kal = { punkte, radien, zoom, ausDatei, format: standbild.width / standbild.height, datum: Date.now() };
-    if (!kalibrierungSpeichern(kal)) return melde('Speichern hat nicht geklappt, der Speicher ist voll.');
+    kal = { punkte, radien, zoom, ausDatei, format: standbild.width / standbild.height, guete: farbTreffer(pixel(standbild), kalibriere(punkte).zuBild, radien), datum: Date.now() };
+    sitzt = null;
+    navigator.storage?.persist?.().catch(() => {}); // Safari bitten, die Daten nicht aufzuräumen
+    if (!kalibrierungSpeichern(kal) || !kalibrierungLaden()) return melde('Speichern hat nicht geklappt, der Speicher ist voll.');
     // Gleich am aufgenommenen Bild testen.
     phase = 'pruefen';
     probe = null;
@@ -350,6 +381,8 @@ video.addEventListener('loadeddata', zeichneBedienung);
 
 export function kameraOeffnen() {
   offen = true;
+  kal = kalibrierungLaden(); // im Spiel nachgeführt
+  zoom = kal?.zoom ?? zoom;
   phase = 'live';
   standbild = null;
   probe = null;
@@ -363,6 +396,7 @@ export function kameraOeffnen() {
 export function kameraSchliessen() {
   if (!offen) return;
   offen = false;
+  clearTimeout(suche);
   kameraAus();
   standbild = null;
 }

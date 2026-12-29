@@ -153,3 +153,83 @@ export function feinabstimmung(bild, punkte, maxMm = 14) {
   }
   return { punkte: bilde(d), radien: radien(d), vorher, nachher: best };
 }
+
+// ---------- Gespeicherte Kalibrierung im aktuellen Bild wiederfinden ----------
+/** Karte des Bildes: +1 rot, -1 grün, leicht verwischt und verkleinert. */
+function farbkarte({ data, width, height }, seite = 420) {
+  const s = Math.min(1, seite / Math.max(width, height)), w = Math.round(width * s), h = Math.round(height * s);
+  const summe = new Float32Array(w * h), zahl = new Uint16Array(w * h), schritt = Math.max(1, Math.floor(0.5 / s));
+  for (let y = 0; y < height; y += schritt) for (let x = 0; x < width; x += schritt) {
+    const i = (y * width + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2], hell = Math.max(r, g, b) + 25;
+    const k = Math.min(h - 1, Math.floor(y * s)) * w + Math.min(w - 1, Math.floor(x * s));
+    summe[k] += Math.max(0, Math.min(1, (r - Math.max(g, b)) / hell * 1.8)) - Math.max(0, Math.min(1, (g - Math.max(r, b)) / hell * 2.6));
+    zahl[k]++;
+  }
+  for (let i = 0; i < summe.length; i++) summe[i] /= zahl[i] || 1;
+  return { karte: summe, w, h };
+}
+
+/**
+ * Sucht die Scheibe, ausgehend von der gespeicherten Kalibrierung: verschoben, anders gezoomt, leicht gekippt.
+ * kal: { punkte, format, guete? }, bild: ganzes Kamerabild als ImageData.
+ * Ergebnis: { punkte, radien, guete } oder null, wenn nichts überzeugend passt.
+ */
+export function nachfuehren(bild, kal) {
+  const jetzt = bild.width / bild.height, damals = kal.format ?? jetzt;
+  // Anderes Seitenverhältnis: gleiche Optik, nur anders beschnitten.
+  const fu = Math.min(1, damals) / Math.min(1, jetzt), fv = Math.min(1, 1 / damals) / Math.min(1, 1 / jetzt);
+  const basis = kal.punkte.map(([u, v]) => [0.5 + (u - 0.5) * fu, 0.5 + (v - 0.5) * fv]);
+  const gut = Math.max(0.4, (kal.guete ?? 0) * 0.75);
+  const fertig = (r) => (r && r.nachher >= gut ? { punkte: r.punkte, radien: r.radien, guete: r.nachher } : null);
+
+  // Meist hat sich kaum etwas bewegt, dann reicht die feine Suche.
+  const start = kalibriere(basis);
+  if (!start) return null;
+  if (farbTreffer(bild, start.zuBild, kal.radien) > 0.3) {
+    const r = fertig(feinabstimmung(bild, basis));
+    if (r) return r;
+  }
+
+  const { karte, w, h } = farbkarte(bild), funde = [];
+  for (const dreh of [0, -5, 5]) {
+    // Proben auf den Ringen (mit Farbe) und daneben (ohne Farbe), einmal ins Bild gerechnet.
+    const n = 20 * 2 * 5, pu = new Float32Array(n), pv = new Float32Array(n), art = new Int8Array(n);
+    let k = 0;
+    for (let i = 0; i < 20; i++) for (const [r, neben] of [[101, [-13, 13]], [165, [-13, 13]]]) {
+      for (const [q, g, a] of [[r, -5, 1], [r, 0, 1], [r, 5, 1], [r + neben[0], 0, 0], [r + neben[1], 0, 0]]) {
+        [pu[k], pv[k]] = bildeAb(start.zuBild, polar(q, i * 18 + g + dreh)).map((x) => x - 0.5);
+        art[k++] = a ? (i % 2 ? -1 : 1) : 0;
+      }
+    }
+    for (let e = -16; e <= 16; e++) {
+      const z = 1.06 ** e, weit = 0.24, su = 0.007 * Math.max(0.6, z), sv = su * Math.min(1.4, Math.max(0.7, bild.width / bild.height));
+      for (let dv = -weit; dv <= weit; dv += sv) for (let du = -weit; du <= weit; du += su) {
+        let s = 0;
+        for (let i = 0; i < n; i++) {
+          const x = ((pu[i] * z + 0.5 + du) * w) | 0, y = ((pv[i] * z + 0.5 + dv) * h) | 0;
+          if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          const c = karte[y * w + x];
+          s += art[i] ? c * art[i] : -Math.abs(c);
+          if (i === 60 && s < 1.5) break; // offensichtlich falsch
+        }
+        if (s > 25) funde.push({ s, z, du, dv, dreh });
+      }
+    }
+    if (funde.some((f) => f.s > 60)) break;
+  }
+  funde.sort((a, b) => b.s - a.s);
+  const versucht = [];
+  for (const f of funde) {
+    if (versucht.length >= 4) break;
+    if (versucht.some((v) => v.dreh === f.dreh && Math.abs(v.z / f.z - 1) < 0.1 && Math.hypot(v.du - f.du, v.dv - f.dv) < 0.03)) continue;
+    versucht.push(f);
+    const punkte = PASSPUNKTE.map((p) => {
+      const c = Math.cos(f.dreh * Math.PI / 180), s = Math.sin(f.dreh * Math.PI / 180);
+      const [u, v] = bildeAb(start.zuBild, [p.mm[0] * c - p.mm[1] * s, p.mm[0] * s + p.mm[1] * c]);
+      return [(u - 0.5) * f.z + 0.5 + f.du, (v - 0.5) * f.z + 0.5 + f.dv];
+    });
+    const r = fertig(feinabstimmung(bild, punkte));
+    if (r) return r;
+  }
+  return null;
+}

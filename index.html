@@ -54,14 +54,14 @@
     <button type="button" class="knopf leise" id="zurkamera">Kamera einrichten</button>
     <button type="button" class="knopf leise" id="zurstatistik">Statistik ansehen</button>
     <button type="button" class="knopf leise" data-fotos>Testfotos</button>
-    <p class="klein">Version 3.0</p>
+    <p class="klein">Version 3.1</p>
   </form>
 </main>
 
 <main id="spiel" hidden>
   <header>
     <button id="menue" aria-haspopup="dialog">Menü</button>
-    <div><p id="legstand"></p><p id="autostatus" role="status" hidden></p></div>
+    <div><p id="legstand"></p><button id="autostatus" hidden></button></div>
     <button id="verlaufauf" aria-haspopup="dialog">Verlauf</button>
   </header>
   <section id="anzeige">
@@ -86,7 +86,7 @@
 </main>
 
 <main id="kamera" hidden>
-  <header><button id="kzurueck">Zurück</button><h1 id="ktitel"></h1><span></span></header>
+  <header><button id="kzurueck">Zurück</button><h1 id="ktitel"></h1><span id="kinfo"></span></header>
   <div id="kbild"><canvas id="flaeche"></canvas>
     <p id="kergebnis" aria-live="polite"></p>
     <label id="zoomfeld"><span>Zoom</span><input type="range" id="zoom"><output id="zoomwert"></output></label>
@@ -109,10 +109,17 @@
   <label class="schalter"><span>Sprachansage</span><input type="checkbox" id="ansage2" role="switch"></label>
   <button type="button" class="knopf leise" data-ansagetest>Ansage testen</button><p class="klein" role="status" hidden></p>
   <label class="schalter"><span>Kamera zählt mit</span><input type="checkbox" id="auto2" role="switch"></label>
+  <button class="knopf leise" id="livebild">Kamerabild ansehen</button>
   <button class="knopf leise" id="scheibeleer">Scheibe ist leer, neu erfassen</button>
   <button class="knopf leise" data-fotos>Testfotos</button>
   <button class="knopf leise" id="zumstart">Zur Startseite, Spiel bleibt gespeichert</button>
   <button class="knopf leise" id="abbrechen">Spiel abbrechen</button>
+</dialog>
+
+<dialog id="bilddialog" aria-labelledby="btitel">
+  <div class="kopf"><h2 id="btitel">Kamerabild</h2><button data-zu>Schließen</button></div>
+  <canvas id="bildflaeche"></canvas>
+  <p class="klein">Das blaue Raster muss auf den Drähten liegen. Der gelbe Kreis zeigt die zuletzt erkannte Spitze.</p>
 </dialog>
 
 <dialog id="fotos" aria-labelledby="ftitel">

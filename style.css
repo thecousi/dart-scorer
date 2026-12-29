@@ -159,3 +159,7 @@ td { font: 700 21px/1 var(--zahl); }
 #wuerfe button.unsicher.gewaehlt { outline: 3px solid var(--gelb); outline-offset: 0; }
 .schalter small { display: block; font-size: 14px; color: var(--matt); }
 #hinweis.pruefen { font-size: 20px; }
+
+#autostatus { display: block; width: 100%; min-height: 0; padding: 2px 6px 6px; background: none; text-decoration: underline; text-underline-offset: 3px; }
+#kinfo { justify-self: end; font-size: 13px; color: var(--matt); }
+#bildflaeche { display: block; max-width: 100%; max-height: 62vh; max-height: 62dvh; margin: 0 auto 10px; border-radius: 8px; }
