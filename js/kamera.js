@@ -2,17 +2,16 @@
 import { PASSPUNKTE, kalibriere, bildeAb, feldAn, drahtAbstand, feinabstimmung, farbTreffer, polar } from './geometrie.js';
 import { RADIUS, REIHENFOLGE } from './scheibe.js';
 import { wurfName, wert } from './spiel.js';
+import { video, kameraAn, kameraAus, kameraBild, kameraLaeuft, zoomBereich, zoomAuf } from './strom.js';
 import { kalibrierungLaden, kalibrierungSpeichern } from './speicher.js';
 
 const $ = (id) => document.getElementById(id);
-const video = $('video');
 const flaeche = $('flaeche');
 const stift = flaeche.getContext('2d');
 const MAX_SEITE = 2000; // größer bringt nichts und kostet Speicher
 const FEIN = 0.35;      // Punkt folgt dem Finger langsamer, das macht ihn genauer
 
 let phase = 'live';     // live | punkte | pruefen
-let strom = null;
 let standbild = null;   // Canvas mit aufgenommenem Foto
 let ausDatei = false;   // Foto geladen statt aufgenommen: gilt nicht fürs Livebild
 let kal = kalibrierungLaden();
@@ -26,44 +25,19 @@ let meldung = '';
 let zoom = kal?.zoom ?? 1;
 
 // ---------- Kamera ----------
-const FEHLER = {
-  NotAllowedError: 'Kein Zugriff auf die Kamera. Erlaube ihn in den iPhone-Einstellungen unter Safari oder „Apps“, Kamera, und öffne die App neu.',
-  NotFoundError: 'Keine Kamera gefunden. Du kannst stattdessen ein Foto laden.',
-  NotReadableError: 'Die Kamera wird gerade von einer anderen App benutzt.',
-};
-
 async function kameraStarten() {
-  if (strom) return;
-  if (!navigator.mediaDevices?.getUserMedia) { melde('Hier gibt es keinen Kamerazugriff (nur über HTTPS). Du kannst ein Foto laden.'); return; }
+  if (kameraLaeuft()) { await zoomEinrichten(); zeichneBedienung(); return; }
   melde('Kamera startet …');
-  try {
-    const neu = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } },
-    });
-    if (!offen || strom) { neu.getTracks().forEach((t) => t.stop()); return; }
-    strom = neu;
-    video.srcObject = strom;
-    await video.play().catch(() => {});
-    await zoomEinrichten();
-    melde('');
-  } catch (e) {
-    melde(FEHLER[e.name] ?? `Kamera startet nicht (${e.name}).`);
-  }
-  zeichneBedienung();
-}
-
-function kameraStoppen() {
-  strom?.getTracks().forEach((t) => t.stop());
-  strom = null;
-  video.srcObject = null;
+  const fehler = await kameraAn();
+  if (!offen) return;
+  if (!fehler) await zoomEinrichten();
+  melde(fehler && `${fehler} Du kannst stattdessen ein Foto laden.`);
 }
 
 async function zoomEinrichten() {
-  const spur = strom?.getVideoTracks()[0];
-  const bereich = spur?.getCapabilities?.().zoom;
-  $('zoomfeld').dataset.da = bereich && bereich.max > bereich.min ? '1' : '';
-  if (!$('zoomfeld').dataset.da) { zoom = 1; return; }
+  const bereich = zoomBereich();
+  $('zoomfeld').dataset.da = bereich ? '1' : '';
+  if (!bereich) { zoom = 1; return; }
   const regler = $('zoom');
   regler.min = bereich.min;
   regler.max = Math.min(bereich.max, bereich.min * 5);
@@ -74,22 +48,21 @@ async function zoomEinrichten() {
 }
 async function zoomSetzen() {
   $('zoomwert').textContent = `${zoom.toLocaleString('de-AT', { maximumFractionDigits: 1 })}×`;
-  await strom?.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom }] }).catch(() => {});
+  await zoomAuf(zoom);
 }
 $('zoom').addEventListener('input', (e) => { zoom = +e.target.value; zoomSetzen(); zeichneBedienung(); });
 
 document.addEventListener('visibilitychange', () => {
   if (!offen) return;
   // iOS friert die Kamera im Hintergrund ein, darum danach neu starten.
-  if (document.visibilityState === 'hidden') kameraStoppen();
+  if (document.visibilityState === 'hidden') kameraAus();
   else if (!standbild) kameraStarten();
 });
 
 // ---------- Bildquelle ----------
 function quelle() {
   if (standbild) return { bild: standbild, w: standbild.width, h: standbild.height };
-  if (strom && video.videoWidth) return { bild: video, w: video.videoWidth, h: video.videoHeight };
-  return null;
+  return kameraBild();
 }
 
 function aufnehmen(bild, w, h) {
@@ -305,13 +278,13 @@ function zeichneBedienung() {
       text = d < 1.5 ? 'Sehr knapp am Draht, hier kann das Ergebnis kippen.' : `${d.toLocaleString('de-AT', { maximumFractionDigits: 0 })} mm bis zum nächsten Draht.`;
     }
     knoepfe.push(['live', 'Fertig']);
-    if (standbild) knoepfe.push(['aufnahme2', 'Neues Bild', !strom && !navigator.mediaDevices]);
+    if (standbild) knoepfe.push(['aufnahme2', 'Neues Bild', !kameraLaeuft() && !navigator.mediaDevices]);
   }
   $('ktitel').textContent = titel;
   $('ktext').textContent = text;
   $('kergebnis').innerHTML = ergebnis;
   $('kergebnis').hidden = phase !== 'pruefen' || !ergebnis;
-  $('zoomfeld').hidden = phase !== 'live' || !strom || !$('zoomfeld').dataset.da;
+  $('zoomfeld').hidden = phase !== 'live' || !kameraLaeuft() || !$('zoomfeld').dataset.da;
   const neu = knoepfe.map(([id, t, aus], i) => `<button class="knopf ${i ? 'leise' : 'stark'}" data-k="${id}"${aus ? ' disabled' : ''}>${t}</button>`).join('');
   if ($('kknoepfe').innerHTML !== neu) $('kknoepfe').innerHTML = neu;
 }
@@ -388,7 +361,8 @@ export function kameraOeffnen() {
 }
 
 export function kameraSchliessen() {
+  if (!offen) return;
   offen = false;
-  kameraStoppen();
+  kameraAus();
   standbild = null;
 }

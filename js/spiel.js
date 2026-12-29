@@ -135,6 +135,8 @@ export function wirf(spiel, w) {
   if (stand.sieger !== null) return false;
   merke(spiel, Math.max(0, spiel.aufnahmen.length - 1));
   const wurf = { f: w.f, m: w.m };
+  if (w.foto) wurf.foto = w.foto;          // Testfoto zu diesem Wurf
+  if (w.unsicher) wurf.unsicher = true;    // von der Kamera erkannt, aber bitte prüfen
   if (stand.aktuell && !stand.aktuell.fertig) spiel.aufnahmen.at(-1).wuerfe.push(wurf);
   else {
     if (spiel.aufnahmen.length) spiel.aufnahmen.at(-1).zu = true;
@@ -164,7 +166,10 @@ export function aendere(spiel, i, j, w, nurPruefen = false) {
   if (!ziel || j < 0 || j > ziel.wuerfe.length || j > 2) throw new Error('Diesen Wurf gibt es nicht');
   const neu = structuredClone(spiel.aufnahmen);
   if (w === null) neu[i].wuerfe.splice(j, 1);
-  else neu[i].wuerfe[j] = { f: w.f, m: w.m };
+  else {
+    const foto = neu[i].wuerfe[j]?.foto;
+    neu[i].wuerfe[j] = { f: w.f, m: w.m, ...(foto && { foto }) };
+  }
 
   const sieg = (stand, k) => stand.aufnahmen[k]?.ausgang === 'sieg';
   const alt = berechne(spiel);

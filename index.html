@@ -16,6 +16,8 @@
 </head>
 <body>
 
+<video id="video" playsinline muted autoplay></video>
+
 <main id="start" class="seite" hidden>
   <div id="scheibe"></div>
   <form id="form" class="inhalt" autocomplete="off">
@@ -46,17 +48,20 @@
     <label class="schalter"><span>Sprachansage</span><input type="checkbox" id="ansage" role="switch"></label>
     <div><button type="button" class="knopf leise" data-ansagetest>Ansage testen</button><p class="klein" role="status" hidden></p></div>
 
+    <label class="schalter"><span>Kamera zählt mit<small id="autohinweis"></small></span><input type="checkbox" id="auto" role="switch"></label>
+
     <button class="knopf stark" id="los">Spiel starten</button>
     <button type="button" class="knopf leise" id="zurkamera">Kamera einrichten</button>
     <button type="button" class="knopf leise" id="zurstatistik">Statistik ansehen</button>
-    <p class="klein">Version 2.0</p>
+    <button type="button" class="knopf leise" data-fotos>Testfotos</button>
+    <p class="klein">Version 3.0</p>
   </form>
 </main>
 
 <main id="spiel" hidden>
   <header>
     <button id="menue" aria-haspopup="dialog">Menü</button>
-    <p id="legstand"></p>
+    <div><p id="legstand"></p><p id="autostatus" role="status" hidden></p></div>
     <button id="verlaufauf" aria-haspopup="dialog">Verlauf</button>
   </header>
   <section id="anzeige">
@@ -82,7 +87,7 @@
 
 <main id="kamera" hidden>
   <header><button id="kzurueck">Zurück</button><h1 id="ktitel"></h1><span></span></header>
-  <div id="kbild"><video id="video" playsinline muted autoplay></video><canvas id="flaeche"></canvas>
+  <div id="kbild"><canvas id="flaeche"></canvas>
     <p id="kergebnis" aria-live="polite"></p>
     <label id="zoomfeld"><span>Zoom</span><input type="range" id="zoom"><output id="zoomwert"></output></label>
   </div>
@@ -103,8 +108,20 @@
   <div class="kopf"><h2 id="mtitel">Menü</h2><button data-zu>Schließen</button></div>
   <label class="schalter"><span>Sprachansage</span><input type="checkbox" id="ansage2" role="switch"></label>
   <button type="button" class="knopf leise" data-ansagetest>Ansage testen</button><p class="klein" role="status" hidden></p>
+  <label class="schalter"><span>Kamera zählt mit</span><input type="checkbox" id="auto2" role="switch"></label>
+  <button class="knopf leise" id="scheibeleer">Scheibe ist leer, neu erfassen</button>
+  <button class="knopf leise" data-fotos>Testfotos</button>
   <button class="knopf leise" id="zumstart">Zur Startseite, Spiel bleibt gespeichert</button>
   <button class="knopf leise" id="abbrechen">Spiel abbrechen</button>
+</dialog>
+
+<dialog id="fotos" aria-labelledby="ftitel">
+  <div class="kopf"><h2 id="ftitel">Testfotos</h2><button data-zu>Schließen</button></div>
+  <p id="fstand"></p>
+  <p class="klein">Zu jedem erkannten Wurf speichert die App das Bild davor und danach. Korrigierst du einen Wurf, merkt sie sich das richtige Feld. Die Fotos bleiben auf dem Handy, bis du sie teilst.</p>
+  <label class="schalter"><span>Testfotos speichern</span><input type="checkbox" id="fotosan" role="switch"></label>
+  <button class="knopf stark" id="fteilen">Als Datei vorbereiten</button>
+  <button class="knopf leise" id="floeschen">Alle löschen</button>
 </dialog>
 
 <dialog id="ergebnis" aria-labelledby="etitel">

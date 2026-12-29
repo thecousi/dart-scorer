@@ -3,6 +3,9 @@ import { checkout } from './checkout.js';
 import { scheibeSvg } from './scheibe.js';
 import { ansageAn, ansageTesten, sprich } from './ansage.js';
 import { kameraOeffnen, kameraSchliessen } from './kamera.js';
+import { autoStart, autoStopp, autoAktiv, autoNaechster, autoNeuStart, autoVoll, autoAufnahme } from './auto.js';
+import { kameraAus } from './strom.js';
+import { fotoSpeichern, wahrheit, fotoStand, fotosLoeschen, fotosAlsZip } from './fotos.js';
 import * as speicher from './speicher.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +22,7 @@ function zeige(id) {
   if (id !== 'kamera') kameraSchliessen();
   for (const s of ['start', 'spiel', 'statistik', 'kamera']) $(s).hidden = s !== id;
   scrollTo(0, 0);
+  if (id === 'spiel') autoSchalten(); else if (autoAktiv()) { autoStopp(); kameraAus(); }
   if (id === 'spiel' || id === 'kamera') wachBleiben();
   else sperre?.release().catch(() => {});
 }
@@ -52,6 +56,10 @@ function startZeigen() {
   $('form').elements.start.value = String(einst.start);
   $('form').elements.out.value = einst.doubleOut ? 'double' : 'single';
   $('ansage').checked = einst.ansage;
+  const kal = kalibriert();
+  $('auto').checked = einst.auto && kal;
+  $('auto').disabled = !kal;
+  $('autohinweis').textContent = kal ? '' : 'Zuerst unten die Kamera einrichten';
   spielerZeichnen();
   stufenZeichnen();
   const offen = spiel && berechne(spiel).sieger === null;
@@ -105,6 +113,7 @@ $('form').addEventListener('submit', async (e) => {
   einst.start = +f.start.value;
   einst.doubleOut = f.out.value === 'double';
   einst.ansage = $('ansage').checked;
+  if (!$('auto').disabled) einst.auto = $('auto').checked;
   // Leere und doppelte Namen eindeutig machen, sonst vermischt sich die Statistik.
   const namen = [];
   const eingaben = einst.spieler.map((x) => x.trim());
@@ -126,6 +135,7 @@ function spielStarten(regeln) {
   auswahl = null;
   mal = 1;
   speicher.spielSpeichern(spiel);
+  autoNaechster(); // bei der Revanche stecken noch Pfeile
   zeige('spiel');
   zeichne();
   sprich(`${spiel.regeln.spieler[0]} beginnt`);
@@ -133,6 +143,7 @@ function spielStarten(regeln) {
 
 $('fortsetzen').onclick = () => {
   einst.ansage = $('ansage').checked;
+  if (!$('auto').disabled) einst.auto = $('auto').checked;
   speicher.einstellungenSpeichern(einst);
   ansageAn(einst.ansage);
   zeige('spiel');
@@ -163,10 +174,15 @@ $('tasten').addEventListener('click', (e) => {
   }
 });
 
-/** Ein Wurf, egal ob getippt oder später von der Kamera erkannt. */
+/** Von Hand getippter Wurf. */
 function eingabe(w) {
   if (auswahl) return aendern(w);
-  if (!wirf(spiel, w)) return;
+  const neueAufnahme = berechne(spiel).aktuell?.fertig;
+  // Ersetzt der Wurf einen falsch erkannten, gehört das Testfoto jetzt zu ihm.
+  if (!wirf(spiel, { f: w.f, m: w.m, foto: !neueAufnahme && verwaist })) return;
+  verwaist = null;
+  if (neueAufnahme) autoNaechster();
+  hinweisAuto = '';
   mal = 1;
   nachAenderung();
   const a = berechne(spiel).aktuell;
@@ -174,11 +190,14 @@ function eingabe(w) {
 }
 
 /** Pfeile sind aus der Scheibe: nächster Spieler. */
-function pfeileGezogen() {
+function pfeileGezogen(vonKamera = false) {
   // Ein versehentlicher Doppeltipp soll keinen Spieler überspringen.
   if (Date.now() - letztesWeiter < 700) return;
   if (!weiter(spiel)) return;
   letztesWeiter = Date.now();
+  verwaist = null;
+  hinweisAuto = '';
+  if (!vonKamera) autoNaechster();
   mal = 1;
   nachAenderung();
   const b = berechne(spiel);
@@ -212,6 +231,7 @@ function zuruecknehmen() {
 }
 
 function nachAenderung() {
+  fotosAbgleichen();
   if (!speicher.spielSpeichern(spiel)) $('legstand').textContent = 'Speicher voll';
   const b = berechne(spiel);
   speicher.historieSetzen(spiel.id, b.sieger === null ? null : {
@@ -231,6 +251,108 @@ function ansagen(a) {
   else if (a.ausgang === 'bust') sprich(`Überworfen. ${a.danach} Rest`);
   else sprich(`${a.punkte}. ${a.danach} Rest`);
 }
+
+// ---------- Kamera zählt mit ----------
+let hinweisAuto = '';
+let verwaist = null;            // Testfoto, dessen Wurf zurückgenommen wurde
+const fotoFelder = new Map();   // Testfoto → zuletzt gemerktes Feld
+
+const kalibriert = () => { const k = speicher.kalibrierungLaden(); return !!k && !k.ausDatei; };
+
+function autoSchalten() {
+  const soll = einst.auto && kalibriert();
+  if (soll && !autoAktiv()) autoStart(speicher.kalibrierungLaden(), vonKamera);
+  if (!soll && autoAktiv()) { autoStopp(); kameraAus(); }
+  $('autostatus').hidden = !soll;
+}
+
+const SPRICH = (w) => (w.f === 0 ? 'daneben' : w.f === 25 ? (w.m === 2 ? 'Bull' : '25') : `${['', '', 'Doppel ', 'Triple '][w.m]}${w.f}`);
+
+function vonKamera(art, d) {
+  if (art === 'status') {
+    $('autostatus').textContent = d.text;
+    $('autostatus').classList.toggle('warnung', !!d.warnung);
+  } else if (art === 'wurf') {
+    const id = einst.fotos ? merkeFoto(d, { f: d.wurf.f, m: d.wurf.m, sicher: d.sicher, grund: d.grund, mm: d.mm }) : null;
+    if (id) fotoFelder.set(id, d.wurf);
+    if (!wirf(spiel, { ...d.wurf, foto: id, unsicher: !d.sicher })) return;
+    verwaist = null;
+    hinweisAuto = '';
+    nachAenderung();
+    const a = berechne(spiel).aktuell;
+    if (a?.fertig) ansagen(a); else sprich(SPRICH(d.wurf) + (d.sicher ? '' : ', bitte prüfen'));
+  } else if (art === 'unklar') {
+    verwaist = einst.fotos ? merkeFoto(d, null) : null;
+    hinweisAuto = 'Wurf nicht erkannt, bitte eintippen';
+    zeichne();
+    sprich('Nicht erkannt');
+  } else if (art === 'gezogen') {
+    if (!d.schonWeiter && berechne(spiel).aktuell) pfeileGezogen(true);
+  }
+}
+
+function merkeFoto(d, erkannt) {
+  const id = String(Date.now());
+  fotoSpeichern({ id, ...autoAufnahme(), erkannt, wahr: erkannt && { f: erkannt.f, m: erkannt.m } }, d.vorher, d.nachher)
+    .catch((e) => console.error('Testfoto nicht gespeichert', e));
+  return id;
+}
+
+/** Korrekturen und Undo in die Testfotos übernehmen. */
+function fotosAbgleichen() {
+  const da = new Map(spiel.aufnahmen.flatMap((a) => a.wuerfe).filter((w) => w.foto).map((w) => [w.foto, w]));
+  for (const [id, w] of da) {
+    const alt = fotoFelder.get(id);
+    if (alt && alt.f === w.f && alt.m === w.m) continue;
+    fotoFelder.set(id, { f: w.f, m: w.m });
+    wahrheit(id, { f: w.f, m: w.m }).catch(() => {});
+  }
+  for (const [id, alt] of fotoFelder) if (alt && !da.has(id)) {
+    fotoFelder.set(id, null);
+    wahrheit(id, null).catch(() => {});
+    verwaist = id;
+  }
+}
+
+// ---------- Testfotos ----------
+let fotoDatei = null;
+async function fotosZeigen() {
+  fotoDatei = null;
+  $('fotosan').checked = einst.fotos;
+  $('fteilen').textContent = 'Als Datei vorbereiten';
+  $('fstand').textContent = 'Wird geladen …';
+  oeffne($('fotos'));
+  try {
+    const s = await fotoStand();
+    $('fstand').textContent = s.anzahl ? `${s.anzahl} ${s.anzahl === 1 ? 'Wurf' : 'Würfe'} gespeichert (${zahl(s.mb)} MB). Richtig erkannt: ${s.richtig} von ${s.anzahl}, also ${zahl(s.richtig / s.anzahl * 100, 0)} %.` : 'Noch keine Testfotos. Sie entstehen, wenn die Kamera mitzählt.';
+    $('fteilen').disabled = $('floeschen').disabled = !s.anzahl;
+  } catch { $('fstand').textContent = 'Die Testfotos lassen sich nicht lesen.'; }
+}
+document.querySelectorAll('[data-fotos]').forEach((k) => { k.onclick = () => { if ($('menuedialog').open) $('menuedialog').close(); fotosZeigen(); }; });
+$('fotosan').onchange = (e) => { einst.fotos = e.target.checked; speicher.einstellungenSpeichern(einst); };
+$('fteilen').onclick = async () => {
+  // Zwei Schritte: Safari erlaubt das Teilen nur direkt nach einem Tippen.
+  if (!fotoDatei) {
+    $('fteilen').textContent = 'Wird vorbereitet …';
+    try { fotoDatei = await fotosAlsZip(); } catch { $('fteilen').textContent = 'Hat nicht geklappt, noch einmal'; return; }
+    $('fteilen').textContent = 'Jetzt teilen oder sichern';
+    return;
+  }
+  if (navigator.canShare?.({ files: [fotoDatei] })) { navigator.share({ files: [fotoDatei] }).catch(() => {}); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(fotoDatei);
+  a.download = fotoDatei.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+$('floeschen').onclick = async () => {
+  $('fotos').close();
+  if (!await fragen('Alle Testfotos vom Handy löschen? Das lässt sich nicht rückgängig machen.', 'Alle löschen')) return;
+  await fotosLoeschen();
+  fotosZeigen();
+};
+$('auto2').onchange = (e) => { einst.auto = e.target.checked; speicher.einstellungenSpeichern(einst); autoSchalten(); $('scheibeleer').hidden = !autoAktiv(); };
+$('scheibeleer').onclick = () => { $('menuedialog').close(); autoNeuStart(); };
 
 // ---------- Spielanzeige ----------
 function zeichne() {
@@ -256,7 +378,13 @@ function zeichne() {
     const weg = checkout(b.rest[p], 3 - wuerfe.length, doubleOut);
     if (weg) hinweis = weg.map(wurfName).join('  ');
   }
+  const letzter = wuerfe.at(-1);
+  const pruefen = !auswahl && a?.ausgang !== 'sieg' && letzter?.unsicher;
+  if (!auswahl && hinweisAuto) hinweis = hinweisAuto;
+  else if (pruefen) hinweis = `${wurfName(letzter)}? Bitte prüfen`;
   $('hinweis').textContent = hinweis;
+  $('hinweis').classList.toggle('pruefen', pruefen || !!hinweisAuto);
+  autoVoll(b.sieger !== null || !!b.aktuell?.fertig);
 
   document.querySelectorAll('#wuerfe button').forEach((knopf, j) => {
     const w = wuerfe[j];
@@ -264,6 +392,7 @@ function zeichne() {
     knopf.disabled = !w;
     knopf.setAttribute('aria-label', w ? `Pfeil ${j + 1}: ${wurfName(w)}, ändern` : `Pfeil ${j + 1}: noch nicht geworfen`);
     knopf.classList.toggle('verfallen', w?.zaehlt === false);
+    knopf.classList.toggle('unsicher', !!w?.unsicher);
     knopf.classList.toggle('gewaehlt', auswahl?.j === j);
   });
   $('summe').textContent = a?.punkte ?? 0;
@@ -354,7 +483,12 @@ document.querySelectorAll('[data-ansagetest]').forEach((k) => {
   });
 });
 document.querySelectorAll('[data-zu]').forEach((k) => { k.onclick = () => k.closest('dialog').close(); });
-$('menue').onclick = () => { $('ansage2').checked = einst.ansage; oeffne($('menuedialog')); };
+$('menue').onclick = () => {
+  $('ansage2').checked = einst.ansage;
+  $('auto2').checked = einst.auto && kalibriert();
+  $('auto2').disabled = !kalibriert();
+  $('scheibeleer').hidden = !autoAktiv();
+  oeffne($('menuedialog')); };
 $('ansage2').onchange = (e) => {
   einst.ansage = e.target.checked;
   speicher.einstellungenSpeichern(einst);

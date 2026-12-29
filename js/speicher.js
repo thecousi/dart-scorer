@@ -6,7 +6,7 @@ const schreib = (k, v) => {
   try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; }
 };
 
-export const EINSTELLUNGEN = { spieler: ['Spieler 1', 'Spieler 2'], start: 501, doubleOut: true, legs: 1, sets: 1, ansage: true };
+export const EINSTELLUNGEN = { spieler: ['Spieler 1', 'Spieler 2'], start: 501, doubleOut: true, legs: 1, sets: 1, ansage: true, auto: false, fotos: true };
 export const einstellungenLaden = () => ({ ...EINSTELLUNGEN, ...lies('dart.einstellungen', {}) });
 export const einstellungenSpeichern = (e) => schreib('dart.einstellungen', e);
 

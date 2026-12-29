@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Testfotos auswerten</title>
+<style>body{font:16px system-ui;background:#222;color:#eee;margin:20px}canvas{max-width:640px;display:block}.falsch{color:#ff9a8a}.fall{margin:16px 0}</style>
+<h1>Testfotos auswerten</h1>
+<p>ZIP vom Handy wählen. Die Bilder werden mit der aktuellen Erkennung neu ausgewertet und bleiben auf diesem PC.</p>
+<input type="file" id="zip" accept=".zip"> <label><input type="checkbox" id="alle"> auch richtige zeigen</label>
+<pre id="bericht"></pre><div id="liste"></div>
+<script type="module">
+import { zipLesen } from '../js/zip.js';
+import { bauGeo, unterschied, findePfeil } from '../js/erkennung.js';
+import { wurfName } from '../js/spiel.js';
+
+const $ = (id) => document.getElementById(id), name = (w) => (w ? wurfName(w) : 'kein Wurf');
+async function bild(jpg) {
+  const b = await createImageBitmap(new Blob([jpg], { type: 'image/jpeg' })), c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d');
+  x.drawImage(b, 0, 0);
+  return x.getImageData(0, 0, b.width, b.height);
+}
+window.auswerten = async (bytes) => {
+  const zip = zipLesen(bytes), faelle = [];
+  $('liste').replaceChildren();
+  for (const n of [...zip.keys()].filter((k) => k.endsWith('/daten.json'))) {
+    const d = JSON.parse(new TextDecoder().decode(zip.get(n))), ordner = n.slice(0, -10);
+    const vorher = await bild(zip.get(`${ordner}vorher.jpg`)), nachher = await bild(zip.get(`${ordner}nachher.jpg`));
+    const geo = bauGeo(d.kal, d.breite, d.hoehe), diff = unterschied(vorher, nachher), r = findePfeil(diff, geo);
+    const f = { id: d.id, wahr: name(d.wahr), damals: name(d.erkannt), jetzt: r.wurf ? wurfName(r.wurf) : r.art, sicher: !!r.sicher, grund: r.grund ?? '' };
+    f.gut = f.wahr === f.jetzt;
+    faelle.push(f);
+    if (f.gut && !$('alle').checked) continue;
+    const c = document.createElement('canvas'), x = c.getContext('2d'), p = document.createElement('p');
+    c.width = geo.W; c.height = geo.H;
+    x.putImageData(nachher, 0, 0);
+    if (r.spitze) { x.strokeStyle = '#0ff'; x.lineWidth = 2; x.beginPath(); x.arc(...r.spitze, 9, 0, 7); x.stroke(); }
+    p.className = f.gut ? '' : 'falsch';
+    p.textContent = `${f.id}: richtig ${f.wahr}, damals ${f.damals}, jetzt ${f.jetzt}${f.sicher ? ' (sicher)' : ''} ${f.grund}`;
+    const e = document.createElement('div');
+    e.className = 'fall';
+    e.append(p, c);
+    $('liste').append(e);
+  }
+  const z = (k) => faelle.filter(k).length;
+  $('bericht').textContent = `${faelle.length} Würfe\nrichtig damals: ${z((f) => f.damals === f.wahr)}\nrichtig jetzt:  ${z((f) => f.gut)}\nsicher, aber falsch: ${z((f) => f.sicher && !f.gut)}`;
+  return faelle;
+};
+$('zip').onchange = async (e) => { $('bericht').textContent = 'Rechnet …'; await auswerten(new Uint8Array(await e.target.files[0].arrayBuffer())); };
+</script>
+</html>

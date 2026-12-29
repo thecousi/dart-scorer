@@ -2,7 +2,7 @@
 
 Punktezähler für Steeldarts, der komplett im Browser am Handy läuft. 301 und 501, Single oder Double Out, 1 bis 4 Spieler, Legs und Sets.
 
-Stand: Schritt 2 von 3 (manuelle Eingabe, Kamera und Kalibrierung). Es folgt die automatische Erkennung.
+Die Kamera zählt auf Wunsch mit: Sie vergleicht das Bild vor und nach jedem Wurf. Die Erkennung läuft komplett auf dem Handy und ist selbst geschrieben, ohne OpenCV.js.
 
 ## Am PC testen
 
@@ -36,6 +36,18 @@ Die Adresse nutzt HTTPS. Das braucht Safari für die Kamera.
 
 Wird das Handy bewegt oder der Zoom geändert, muss neu kalibriert werden.
 
+## Kamera zählt mit
+
+1. Nach dem Kalibrieren auf der Startseite **Kamera zählt mit** einschalten und mit **leerer Scheibe** starten.
+2. Warten, bis oben „Bereit für Pfeil 1“ steht, dann werfen. Gelb gestrichelte Würfe sind unsicher, bitte prüfen.
+3. Pfeile ziehen. Ist die Scheibe wieder leer, ist der nächste Spieler dran.
+
+Würfe neben die Scheibe sieht die Kamera nicht, sie zählen beim Ziehen als 0. Treffen alle drei Pfeile die Scheibe nicht, auf **Weiter** tippen. Stimmt etwas nicht mehr: Menü → **Scheibe ist leer, neu erfassen**.
+
+## Testfotos
+
+Zu jedem Wurf speichert die App das Bild davor und danach mit dem richtigen Feld (höchstens 150, abschaltbar). **Testfotos → Als Datei vorbereiten** macht daraus ein ZIP. Am PC wertet http://localhost:4173/werkzeug/auswertung.html es mit der aktuellen Erkennung neu aus.
+
 ## Daten
 
 Spielstand und Statistik liegen nur auf dem Handy (localStorage). Testfotos gehören in den Ordner `testfotos/`, den Git ignoriert.
@@ -49,6 +61,11 @@ Spielstand und Statistik liegen nur auf dem Handy (localStorage). Testfotos geh�
 | `js/scheibe.js` | Maße und Zeichnung der Scheibe |
 | `js/geometrie.js` | Entzerrung, Feld aus Bildpunkt, automatisches Ausrichten |
 | `js/kamera.js` | Kameraseite und Kalibrierung |
+| `js/strom.js` | Kamerastrom |
+| `js/erkennung.js` | Bildvergleich, Pfeilspitze finden |
+| `js/waechter.js` | Ablauf: Wurf, Hand im Bild, Pfeile gezogen |
+| `js/auto.js` | Verbindet Kamera, Wächter und Spiel |
+| `js/fotos.js`, `js/zip.js` | Testfotos speichern und exportieren |
 | `js/ansage.js` | Sprachansage |
 | `js/speicher.js` | Speichern am Gerät |
 | `js/app.js` | Oberfläche |

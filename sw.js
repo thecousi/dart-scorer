@@ -3,7 +3,8 @@
 const CACHE = 'dart-scorer';
 const DATEIEN = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
   'js/app.js', 'js/spiel.js', 'js/checkout.js', 'js/scheibe.js', 'js/ansage.js', 'js/speicher.js',
-  'js/geometrie.js', 'js/kamera.js'];
+  'js/geometrie.js', 'js/kamera.js', 'js/strom.js', 'js/auto.js', 'js/waechter.js', 'js/erkennung.js',
+  'js/fotos.js', 'js/zip.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(DATEIEN)).then(() => self.skipWaiting()));

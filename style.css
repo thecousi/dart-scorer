@@ -133,7 +133,7 @@ td { font: 700 21px/1 var(--zahl); }
 #kamera h1 { font-size: 26px; }
 #kbild { flex: 1; min-height: 0; position: relative; background: #000; }
 #flaeche { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#video { position: absolute; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
+#video { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
 #kfuss { padding: 10px var(--r) max(12px, env(safe-area-inset-bottom)) var(--l); display: grid; gap: 8px; }
 /* Feste Höhe: Das Bild darf beim Antippen nicht verrutschen. */
 #ktext { height: 66px; overflow: hidden; font-size: 16px; line-height: 22px; }
@@ -151,3 +151,11 @@ td { font: 700 21px/1 var(--zahl); }
   #kamera header { grid-area: 1 / 2; } #kbild { grid-area: 1 / 1 / -1 / 2; } #kfuss { grid-area: 2 / 2; align-content: end; }
   #kknoepfe { flex-direction: column; } #kknoepfe .knopf, #kknoepfe .stark { flex: none; min-height: 44px; }
 }
+
+/* Kamera im Spiel */
+#autostatus { font-size: 13px; line-height: 1.2; text-align: center; color: #8fe3b0; }
+#autostatus.warnung { color: var(--gelb); }
+#wuerfe button.unsicher { outline: 2px dashed var(--gelb); outline-offset: -3px; }
+#wuerfe button.unsicher.gewaehlt { outline: 3px solid var(--gelb); outline-offset: 0; }
+.schalter small { display: block; font-size: 14px; color: var(--matt); }
+#hinweis.pruefen { font-size: 20px; }
